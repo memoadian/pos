@@ -205,7 +205,8 @@ class PosController extends Controller
                 $idempotencyKey,
                 $request->boolean('offline'),
                 $request->input('sold_at'),
-                $request->input('offline_ref')
+                $request->input('offline_ref'),
+                $request->input('payments')
             );
 
             return response()->json([
@@ -227,7 +228,7 @@ class PosController extends Controller
      */
     private function saleToArray(Sale $sale): array
     {
-        $sale->loadMissing(['items.product', 'items.saleType', 'branch', 'user']);
+        $sale->loadMissing(['items.product', 'items.saleType', 'branch', 'user', 'payments']);
 
         return [
             'id' => $sale->id,
@@ -235,6 +236,10 @@ class PosController extends Controller
             'branch' => $sale->branch->name,
             'cashier' => $sale->user->name,
             'payment_method' => $sale->payment_method,
+            'payments' => $sale->payments->map(fn ($payment) => [
+                'method' => $payment->method,
+                'amount' => (float) $payment->amount,
+            ]),
             'subtotal' => (float) $sale->subtotal,
             'total' => (float) $sale->total,
             'items_count' => $sale->items->count(),

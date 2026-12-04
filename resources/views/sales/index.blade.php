@@ -10,7 +10,7 @@
                 <h1 class="text-xl font-semibold text-slate-900">Ventas</h1>
                 @include('components.count-badge', ['count' => $totalSales, 'icon' => 'bi-receipt', 'label' => 'ventas registradas'])
             </div>
-            <p class="text-sm text-slate-500 mt-1">Consulta y cancela ventas. Al cancelar se restaura el inventario y se revierten los totales de la caja.</p>
+            <p class="text-sm text-slate-500 mt-1">Consulta ventas y corrige su método de pago.</p>
         </div>
     </div>
 
@@ -54,6 +54,7 @@
     </div>
 
     <div class="bg-white rounded-lg border border-slate-200 overflow-hidden">
+        <p id="paymentUpdateStatus" class="px-4 pt-3 text-sm text-emerald-700" role="status" aria-live="polite" hidden></p>
         <div id="salesSummary">{!! $summary !!}</div>
         <div class="overflow-x-auto">
             <table class="w-full">
@@ -89,6 +90,101 @@ const filters = {
     search: document.getElementById('searchInput'),
 };
 let debounce;
+const currencySymbol = @json(setting('currency_symbol', '$'));
+const paymentLabels = { efectivo: 'Efectivo', tarjeta: 'Tarjeta', transferencia: 'Transferencia', mixto: 'Mixto' };
+
+function updateInlinePayment(form) {
+    const mixed = form.querySelector('[data-method]').value === 'mixto';
+    form.querySelector('[data-mixed-amounts]').hidden = !mixed;
+    form.querySelectorAll('[data-amount]').forEach(input => { input.disabled = !mixed; });
+    const cents = Math.round(Number(form.dataset.total) * 100);
+    const entered = [...form.querySelectorAll('[data-amount]')].reduce((sum, input) => sum + Math.round((Number(input.value) || 0) * 100), 0);
+    const difference = cents - entered;
+    form.querySelector('[data-remainder]').textContent = !mixed ? '' : difference === 0 ? 'Importes completos.'
+        : difference > 0 ? `Faltan ${currencySymbol}${(difference / 100).toFixed(2)}.`
+        : `Excedente: ${currencySymbol}${(-difference / 100).toFixed(2)}.`;
+}
+
+document.getElementById('salesTable').addEventListener('click', event => {
+    const edit = event.target.closest('[data-edit-payment]');
+    if (edit) {
+        event.preventDefault();
+        const row = document.getElementById(`payment-edit-${edit.dataset.editPayment}`);
+        row.hidden = !row.hidden;
+        edit.setAttribute('aria-expanded', String(!row.hidden));
+        if (!row.hidden) {
+            updateInlinePayment(row.querySelector('form'));
+            row.querySelector('select').focus();
+        }
+        return;
+    }
+    const cancel = event.target.closest('[data-cancel-payment]');
+    if (cancel) {
+        const row = cancel.closest('[data-payment-row]');
+        const form = cancel.closest('form');
+        form.reset();
+        form.querySelector('[data-payment-error]').hidden = true;
+        updateInlinePayment(form);
+        row.hidden = true;
+        const editLink = row.previousElementSibling.querySelector('[data-edit-payment]');
+        editLink.setAttribute('aria-expanded', 'false');
+        editLink.focus();
+    }
+});
+
+['change', 'input'].forEach(type => document.getElementById('salesTable').addEventListener(type, event => {
+    const form = event.target.closest('[data-payment-form]');
+    if (form) updateInlinePayment(form);
+}));
+
+document.getElementById('salesTable').addEventListener('submit', async event => {
+    const form = event.target.closest('[data-payment-form]');
+    if (!form) return;
+    event.preventDefault();
+    const button = form.querySelector('[type="submit"]');
+    const error = form.querySelector('[data-payment-error]');
+    const status = document.getElementById('paymentUpdateStatus');
+    error.hidden = true;
+    status.hidden = true;
+    button.disabled = true;
+    try {
+        const response = await fetch(form.action, {
+            method: 'POST',
+            headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+            body: new FormData(form),
+        });
+        const data = await response.json();
+        if (!response.ok) {
+            error.textContent = data.errors ? Object.values(data.errors).flat().join(' ') : (data.message || 'No se pudo guardar el cambio.');
+            error.hidden = false;
+            return;
+        }
+        const row = form.closest('[data-payment-row]');
+        row.previousElementSibling.querySelector('[data-payment-label]').textContent = paymentLabels[data.payment_method];
+        const select = form.querySelector('[data-method]');
+        [...select.options].forEach(option => { option.defaultSelected = option.value === data.payment_method; });
+        select.value = data.payment_method;
+        const amounts = Object.fromEntries(data.payments.map(payment => [payment.method, payment.amount]));
+        if (data.payment_method !== 'mixto') amounts[data.payment_method] = form.dataset.total;
+        form.querySelectorAll('[data-amount]').forEach(input => {
+            input.value = amounts[input.dataset.amount] || '';
+            input.defaultValue = input.value;
+        });
+        updateInlinePayment(form);
+        row.hidden = true;
+        const editLink = row.previousElementSibling.querySelector('[data-edit-payment]');
+        editLink.setAttribute('aria-expanded', 'false');
+        editLink.focus();
+        status.textContent = data.message;
+        status.hidden = false;
+    } catch (e) {
+        error.textContent = 'No se pudo conectar. Revisa la conexión e inténtalo de nuevo.';
+        error.hidden = false;
+    } finally {
+        button.disabled = false;
+    }
+});
+
 filters.search.addEventListener('input', () => { clearTimeout(debounce); debounce = setTimeout(filter, 300); });
 ['start', 'end', 'branch', 'status'].forEach(k => filters[k]?.addEventListener('change', filter));
 

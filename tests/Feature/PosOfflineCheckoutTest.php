@@ -10,6 +10,7 @@ use App\Models\Product;
 use App\Models\Sale;
 use App\Models\SaleType;
 use App\Models\User;
+use App\Services\SaleService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Spatie\Permission\Models\Role;
 use Tests\TestCase;
@@ -174,5 +175,89 @@ class PosOfflineCheckoutTest extends TestCase
         $this->assertNotNull($item);
         $this->assertEquals(7.0, $item['stock']);
         $this->assertEquals(10.0, $item['price_retail']);
+    }
+
+    public function test_pago_mixto_reparte_caja_reporte_ticket_y_cancelacion(): void
+    {
+        $product = $this->createProduct();
+        Inventory::where('product_id', $product->id)->where('branch_id', $this->branch->id)
+            ->update(['stock_quantity' => 10]);
+        $response = $this->postJson(route('pos.checkout'), [
+            'items' => [['product_id' => $product->id, 'quantity' => 5, 'unit_price' => 10]],
+            'payment_method' => 'mixto',
+            'payments' => [
+                ['method' => 'efectivo', 'amount' => 20],
+                ['method' => 'tarjeta', 'amount' => 15],
+                ['method' => 'transferencia', 'amount' => 15],
+            ],
+            'idempotency_key' => 'mixed-online-test',
+        ])->assertOk()->assertJsonPath('sale.payment_method', 'mixto')
+            ->assertJsonCount(3, 'sale.payments');
+
+        $sale = Sale::findOrFail($response->json('sale.id'));
+        $register = $this->cashRegister->fresh();
+        $this->assertEquals(50, $register->total_sales);
+        $this->assertEquals(20, $register->cash_sales);
+        $this->assertEquals(15, $register->card_sales);
+        $this->assertEquals(15, $register->transfer_sales);
+        $this->get(route('sales.show', $sale))->assertOk()->assertSee('Transferencia:');
+        foreach (['cash_register', 'sale'] as $group) {
+            $this->get(route('reports.index', ['group_by' => $group]))->assertOk()
+                ->assertViewHas('paymentTotals', fn ($totals) => $totals === [
+                    'cash' => 20.0, 'card' => 15.0, 'transfer' => 15.0,
+                ]);
+        }
+        app(SaleService::class)->cancelSale($sale, null, $this->cashier->id);
+        $register = $this->cashRegister->fresh();
+        $this->assertEquals(0, $register->total_sales);
+        $this->assertEquals(0, $register->cash_sales);
+        $this->assertEquals(0, $register->card_sales);
+        $this->assertEquals(0, $register->transfer_sales);
+        $this->get(route('reports.index'))->assertOk()
+            ->assertViewHas('paymentTotals', fn ($totals) => array_sum($totals) === 0.0);
+    }
+
+    public function test_pago_mixto_offline_se_sincroniza_y_el_reintento_no_duplica(): void
+    {
+        $product = $this->createProduct();
+        $payload = [
+            'items' => [['product_id' => $product->id, 'quantity' => 2, 'unit_price' => 10]],
+            'payment_method' => 'mixto',
+            'payments' => [
+                ['method' => 'efectivo', 'amount' => 7.25],
+                ['method' => 'transferencia', 'amount' => 12.75],
+            ],
+            'idempotency_key' => 'mixed-offline-test',
+            'offline' => true,
+            'offline_ref' => 'OFF-MIXED',
+        ];
+        $id = $this->postJson(route('pos.checkout'), $payload)->assertOk()->json('sale.id');
+        $this->postJson(route('pos.checkout'), $payload)->assertOk()->assertJsonPath('sale.id', $id);
+        $this->assertSame(1, Sale::where('idempotency_key', 'mixed-offline-test')->count());
+        $this->assertEquals(7.25, $this->cashRegister->fresh()->cash_sales);
+        $this->assertEquals(12.75, $this->cashRegister->fresh()->transfer_sales);
+    }
+
+    public function test_pago_mixto_rechaza_importes_invalidos_sin_guardar_venta(): void
+    {
+        $product = $this->createProduct();
+        Inventory::where('product_id', $product->id)->where('branch_id', $this->branch->id)
+            ->update(['stock_quantity' => 10]);
+        $base = [
+            'items' => [['product_id' => $product->id, 'quantity' => 2, 'unit_price' => 10]],
+            'payment_method' => 'mixto',
+        ];
+        foreach ([
+            [['method' => 'efectivo', 'amount' => 5], ['method' => 'tarjeta', 'amount' => 10]],
+            [['method' => 'efectivo', 'amount' => 15], ['method' => 'tarjeta', 'amount' => 10]],
+            [['method' => 'efectivo', 'amount' => 10], ['method' => 'efectivo', 'amount' => 10]],
+            [['method' => 'efectivo', 'amount' => -1], ['method' => 'tarjeta', 'amount' => 21]],
+            [['method' => 'efectivo', 'amount' => 10.001], ['method' => 'tarjeta', 'amount' => 9.999]],
+        ] as $payments) {
+            $this->postJson(route('pos.checkout'), $base + ['payments' => $payments])->assertStatus(422);
+        }
+        $this->assertSame(0, Sale::count());
+        $this->assertEquals(10, Inventory::where('product_id', $product->id)->value('stock_quantity'));
+        $this->assertEquals(0, $this->cashRegister->fresh()->total_sales);
     }
 }

@@ -35,7 +35,7 @@ class SaleController extends Controller
             $branchId = null;
         }
 
-        $query = Sale::with(['user', 'branch', 'client'])
+        $query = Sale::with(['user', 'branch', 'client', 'payments', 'cashRegister'])
             ->withCount('items')
             ->whereBetween('created_at', [$start, $end]);
 
@@ -83,9 +83,52 @@ class SaleController extends Controller
     {
         $this->authorize('view', $sale);
 
-        $sale->load(['items.product', 'items.saleType', 'user', 'branch', 'client', 'cashRegister', 'cancelledBy']);
+        $sale->load(['items.product', 'items.saleType', 'user', 'branch', 'client', 'cashRegister', 'cancelledBy', 'payments', 'paymentChanges.user']);
 
         return view('sales.show', compact('sale'));
+    }
+
+    public function editPayment(Sale $sale)
+    {
+        $this->authorize('editPayment', $sale);
+        $sale->load(['payments', 'cashRegister']);
+
+        return view('sales.payment', compact('sale'));
+    }
+
+    public function updatePayment(Request $request, Sale $sale)
+    {
+        $this->authorize('editPayment', $sale);
+        $validated = $request->validate([
+            'payment_method' => 'required|in:efectivo,tarjeta,transferencia,mixto',
+            'amounts' => 'nullable|array:efectivo,tarjeta,transferencia',
+            'amounts.efectivo' => 'nullable|numeric|decimal:0,2|min:0',
+            'amounts.tarjeta' => 'nullable|numeric|decimal:0,2|min:0',
+            'amounts.transferencia' => 'nullable|numeric|decimal:0,2|min:0',
+        ]);
+
+        try {
+            $amounts = array_map(fn ($value) => $value === null ? 0 : $value, $validated['amounts'] ?? []);
+            $updatedSale = $this->saleService->changePayment($sale, $validated['payment_method'], $amounts, $request->user()->id);
+        } catch (\Exception $e) {
+            if ($request->expectsJson()) {
+                return response()->json(['message' => $e->getMessage()], 422);
+            }
+            return back()->withInput()->with('error', 'No se pudo cambiar el pago: '.$e->getMessage());
+        }
+
+        if ($request->expectsJson()) {
+            return response()->json([
+                'message' => 'Método de pago actualizado. La caja y los reportes reflejan la corrección.',
+                'payment_method' => $updatedSale->payment_method,
+                'payments' => $updatedSale->payments->map(fn ($payment) => [
+                    'method' => $payment->method,
+                    'amount' => $payment->amount,
+                ])->values(),
+            ]);
+        }
+
+        return redirect()->route('sales.show', $sale)->with('success', 'Método de pago actualizado. La caja y los reportes reflejan la corrección.');
     }
 
     /**

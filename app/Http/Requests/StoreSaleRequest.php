@@ -28,7 +28,10 @@ class StoreSaleRequest extends FormRequest
             'items.*.sale_type_id' => 'nullable|exists:sale_types,id',
             'items.*.quantity' => 'required|numeric|min:0.01',
             'items.*.unit_price' => 'required|numeric|min:0',
-            'payment_method' => 'required|in:efectivo,tarjeta,transferencia',
+            'payment_method' => 'required|in:efectivo,tarjeta,transferencia,mixto',
+            'payments' => 'required_if:payment_method,mixto|prohibited_unless:payment_method,mixto|array|min:2|max:3',
+            'payments.*.method' => 'required|in:efectivo,tarjeta,transferencia|distinct',
+            'payments.*.amount' => 'required|numeric|decimal:0,2|gt:0',
             'client_id' => 'nullable|exists:clients,id',
             'idempotency_key' => 'nullable|string|max:64',
             // Ventas del POS offline (ver resources/js/pos/sync.js): se

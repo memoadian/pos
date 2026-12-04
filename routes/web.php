@@ -78,9 +78,11 @@ Route::middleware('auth')->group(function () {
     });
 
     // Ventas (listado y cancelación)
-    Route::middleware('role_or_permission:Admin|ver ventas')->group(function () {
+    Route::middleware('role_or_permission:Admin|Vendedor|ver ventas|usar punto de venta')->group(function () {
         Route::get('sales', [SaleController::class, 'index'])->name('sales.index');
         Route::get('sales/{sale}', [SaleController::class, 'show'])->name('sales.show');
+        Route::get('sales/{sale}/payment', [SaleController::class, 'editPayment'])->name('sales.payment.edit');
+        Route::put('sales/{sale}/payment', [SaleController::class, 'updatePayment'])->name('sales.payment.update');
         Route::post('sales/{sale}/cancel', [SaleController::class, 'cancel'])->name('sales.cancel');
     });
 

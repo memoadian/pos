@@ -97,11 +97,18 @@ class ReportController extends Controller
 
         // Totales por método de pago del período (se muestran en el resumen
         // diario y sirven para conciliar contra el corte de caja).
+        $mixedPayments = DB::table('sale_payments')
+            ->selectRaw("sale_id,
+                SUM(CASE WHEN method = 'efectivo' THEN amount ELSE 0 END) as cash,
+                SUM(CASE WHEN method = 'tarjeta' THEN amount ELSE 0 END) as card,
+                SUM(CASE WHEN method = 'transferencia' THEN amount ELSE 0 END) as transfer")
+            ->groupBy('sale_id');
         $paymentTotals = (clone $salesQuery)
+            ->leftJoinSub($mixedPayments, 'mixed_payments', 'mixed_payments.sale_id', '=', 'sales.id')
             ->selectRaw(
-                "SUM(CASE WHEN sales.payment_method = 'efectivo' THEN sales.total ELSE 0 END) as cash,
-                SUM(CASE WHEN sales.payment_method = 'tarjeta' THEN sales.total ELSE 0 END) as card,
-                SUM(CASE WHEN sales.payment_method = 'transferencia' THEN sales.total ELSE 0 END) as transfer"
+                "SUM(CASE WHEN sales.payment_method = 'efectivo' THEN sales.total ELSE COALESCE(mixed_payments.cash, 0) END) as cash,
+                SUM(CASE WHEN sales.payment_method = 'tarjeta' THEN sales.total ELSE COALESCE(mixed_payments.card, 0) END) as card,
+                SUM(CASE WHEN sales.payment_method = 'transferencia' THEN sales.total ELSE COALESCE(mixed_payments.transfer, 0) END) as transfer"
             )
             ->first();
 
