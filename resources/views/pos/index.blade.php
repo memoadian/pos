@@ -117,6 +117,7 @@
                         <option value="efectivo">Efectivo</option>
                         <option value="tarjeta">Tarjeta</option>
                         <option value="transferencia">Transferencia</option>
+                        <option value="mixto">Pago combinado</option>
                     </select>
 
                     <div id="cashAmountSection" class="flex items-stretch gap-2 flex-1 min-w-0">
@@ -130,6 +131,19 @@
                             <span id="changeAmount" class="text-sm font-semibold text-slate-900 tabular-nums">{{ setting('currency_symbol', '$') }}0.00</span>
                         </div>
                     </div>
+                </div>
+
+                <div id="mixedPaymentSection" class="hidden mb-2 space-y-2">
+                    <p class="text-xs text-slate-600">Ingresa los importes digitales; el resto se paga en efectivo.</p>
+                    <div class="grid grid-cols-2 gap-2">
+                        <label class="text-xs text-slate-600">Tarjeta
+                            <input id="mixedCardAmount" type="number" min="0" step="0.01" inputmode="decimal" placeholder="0.00" class="mt-1 w-full px-2 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-cyan-500 outline-none">
+                        </label>
+                        <label class="text-xs text-slate-600">Transferencia
+                            <input id="mixedTransferAmount" type="number" min="0" step="0.01" inputmode="decimal" placeholder="0.00" class="mt-1 w-full px-2 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-cyan-500 outline-none">
+                        </label>
+                    </div>
+                    <p id="mixedCashDue" class="text-xs text-slate-600" aria-live="polite"></p>
                 </div>
 
                 <button id="checkoutBtn"
@@ -724,15 +738,35 @@ document.addEventListener('DOMContentLoaded', function() {
     const cashAmountSection = document.getElementById('cashAmountSection');
     const amountReceivedInput = document.getElementById('amountReceived');
     const changeAmountEl = document.getElementById('changeAmount');
+    const mixedPaymentSection = document.getElementById('mixedPaymentSection');
+    const mixedCardAmount = document.getElementById('mixedCardAmount');
+    const mixedTransferAmount = document.getElementById('mixedTransferAmount');
+    const mixedCashDue = document.getElementById('mixedCashDue');
     let amountManuallyEdited = false;
 
+    function cashDue() {
+        const totalCents = Math.round(cart.getTotal() * 100);
+        if (paymentMethodSelect.value !== 'mixto') return totalCents / 100;
+        const digitalCents = Math.round((parseFloat(mixedCardAmount.value) || 0) * 100)
+            + Math.round((parseFloat(mixedTransferAmount.value) || 0) * 100);
+        return (totalCents - digitalCents) / 100;
+    }
+
     function updateChangeDisplay() {
-        if (paymentMethodSelect.value !== 'efectivo') return;
+        const mixed = paymentMethodSelect.value === 'mixto';
+        if (paymentMethodSelect.value !== 'efectivo' && !mixed) return;
+        const due = cashDue();
+        if (mixed) {
+            mixedCashDue.textContent = due < 0
+                ? 'Los importes digitales superan el total.'
+                : `Efectivo restante: ${currencySymbol}${due.toFixed(2)}`;
+            cashAmountSection.classList.toggle('hidden', due <= 0);
+        }
         if (!amountManuallyEdited) {
-            amountReceivedInput.value = cart.getTotal().toFixed(2);
+            amountReceivedInput.value = Math.max(0, due).toFixed(2);
         }
         const received = parseFloat(amountReceivedInput.value) || 0;
-        const change = received - cart.getTotal();
+        const change = received - due;
         changeAmountEl.textContent = currencySymbol + Math.abs(change).toFixed(2);
         changeAmountEl.classList.toggle('text-red-600', change < 0);
         changeAmountEl.classList.toggle('text-slate-900', change >= 0);
@@ -745,13 +779,16 @@ document.addEventListener('DOMContentLoaded', function() {
 
     function toggleCashSection() {
         const isCash = paymentMethodSelect.value === 'efectivo';
-        cashAmountSection.classList.toggle('hidden', !isCash);
-        if (isCash) {
+        const isMixed = paymentMethodSelect.value === 'mixto';
+        mixedPaymentSection.classList.toggle('hidden', !isMixed);
+        cashAmountSection.classList.toggle('hidden', !isCash && !isMixed);
+        if (isCash || isMixed) {
             resetCashAmount();
         }
     }
 
     paymentMethodSelect.addEventListener('change', toggleCashSection);
+    [mixedCardAmount, mixedTransferAmount].forEach(input => input.addEventListener('input', resetCashAmount));
     amountReceivedInput.addEventListener('input', function() {
         amountManuallyEdited = true;
         updateChangeDisplay();
@@ -1156,7 +1193,7 @@ document.addEventListener('DOMContentLoaded', function() {
     // una venta cobrada sin conexion, con la misma forma que
     // PosController::saleToArray() del lado del servidor. cartSnapshot debe
     // tomarse ANTES de vaciar el carrito.
-    function buildOfflineTicketSale(offlineRef, soldAt, cartSnapshot, paymentMethod, amountReceived, total) {
+    function buildOfflineTicketSale(offlineRef, soldAt, cartSnapshot, paymentMethod, amountReceived, total, payments, cashAmount) {
         const sale = {
             id: offlineRef,
             offline: true,
@@ -1164,6 +1201,7 @@ document.addEventListener('DOMContentLoaded', function() {
             branch: branchName,
             cashier: cashierName,
             payment_method: paymentMethod,
+            payments: payments || [],
             subtotal: total,
             total: total,
             items_count: cartSnapshot.length,
@@ -1178,9 +1216,9 @@ document.addEventListener('DOMContentLoaded', function() {
             })),
         };
 
-        if (paymentMethod === 'efectivo' && amountReceived !== null) {
+        if (amountReceived !== null) {
             sale.amount_received = amountReceived;
-            sale.change = amountReceived - total;
+            sale.change = amountReceived - cashAmount;
         }
 
         return sale;
@@ -1190,7 +1228,7 @@ document.addEventListener('DOMContentLoaded', function() {
     // internet, descuenta el stock del catalogo local y muestra el ticket
     // con un folio provisional. Se usa tanto si ya se sabe que no hay red
     // como si el cobro normal fallo por un error de conexion a medio camino.
-    async function checkoutOffline(paymentMethod, amountReceived, total) {
+    async function checkoutOffline(paymentMethod, amountReceived, total, payments, cashAmount) {
         const cartSnapshot = cart.items.map(item => ({ ...item }));
         const soldAt = new Date().toISOString();
         const offlineRef = 'OFF-' + currentOrderKey.replace(/-/g, '').slice(0, 8).toUpperCase();
@@ -1199,6 +1237,7 @@ document.addEventListener('DOMContentLoaded', function() {
             idempotency_key: currentOrderKey,
             items: cart.toPayload(),
             payment_method: paymentMethod,
+            ...(payments ? { payments } : {}),
             client_id: null,
             sold_at: soldAt,
             offline_ref: offlineRef,
@@ -1209,7 +1248,7 @@ document.addEventListener('DOMContentLoaded', function() {
             base_quantity: item.quantity * (item.conversion_factor || 1),
         })));
 
-        const ticketSale = buildOfflineTicketSale(offlineRef, soldAt, cartSnapshot, paymentMethod, amountReceived, total);
+        const ticketSale = buildOfflineTicketSale(offlineRef, soldAt, cartSnapshot, paymentMethod, amountReceived, total, payments, cashAmount);
 
         currentOrderKey = null;
         cart.items = [];
@@ -1231,10 +1270,33 @@ document.addEventListener('DOMContentLoaded', function() {
         const paymentMethod = paymentMethodSelect.value;
         const total = cart.getTotal();
         let amountReceived = null;
+        let payments = null;
+        let cashAmount = paymentMethod === 'efectivo' ? total : 0;
 
-        if (paymentMethod === 'efectivo') {
+        if (paymentMethod === 'mixto') {
+            const inputs = [mixedCardAmount, mixedTransferAmount];
+            if (inputs.some(input => input.value !== '' && (!input.validity.valid || !Number.isFinite(Number(input.value))))) {
+                showToast('Ingresa importes válidos con hasta dos decimales.', 'error');
+                return;
+            }
+            const card = Math.round((parseFloat(mixedCardAmount.value) || 0) * 100);
+            const transfer = Math.round((parseFloat(mixedTransferAmount.value) || 0) * 100);
+            const cash = Math.round(total * 100) - card - transfer;
+            payments = [
+                { method: 'efectivo', amount: cash / 100 },
+                { method: 'tarjeta', amount: card / 100 },
+                { method: 'transferencia', amount: transfer / 100 },
+            ].filter(payment => payment.amount > 0);
+            if (cash < 0 || payments.length < 2) {
+                showToast('Distribuye el total entre al menos dos métodos de pago.', 'error');
+                return;
+            }
+            cashAmount = cash / 100;
+        }
+
+        if (cashAmount > 0 || paymentMethod === 'efectivo') {
             amountReceived = parseFloat(amountReceivedInput.value) || 0;
-            if (amountReceived < total) {
+            if (Math.round(amountReceived * 100) < Math.round(cashAmount * 100)) {
                 showToast('El monto recibido es menor al total', 'error');
                 return;
             }
@@ -1251,7 +1313,7 @@ document.addEventListener('DOMContentLoaded', function() {
         // Sin conexion, ni tiene caso intentar el fetch: se ahorra el
         // timeout y se pasa directo a guardar la venta en la outbox.
         if (!PosOffline.connection.isOnline()) {
-            await checkoutOffline(paymentMethod, amountReceived, total);
+            await checkoutOffline(paymentMethod, amountReceived, total, payments, cashAmount);
             return;
         }
 
@@ -1299,6 +1361,7 @@ document.addEventListener('DOMContentLoaded', function() {
                 body: JSON.stringify({
                     items: cart.toPayload(),
                     payment_method: paymentMethod,
+                    ...(payments ? { payments } : {}),
                     idempotency_key: currentOrderKey,
                 })
             });
@@ -1307,9 +1370,9 @@ document.addEventListener('DOMContentLoaded', function() {
 
             if (data.success) {
                 const ticketSale = { ...data.sale };
-                if (paymentMethod === 'efectivo' && amountReceived !== null) {
+                if (amountReceived !== null) {
                     ticketSale.amount_received = amountReceived;
-                    ticketSale.change = amountReceived - parseFloat(data.sale.total);
+                    ticketSale.change = amountReceived - cashAmount;
                 }
 
                 currentOrderKey = null;
@@ -1330,7 +1393,7 @@ document.addEventListener('DOMContentLoaded', function() {
             // el intento de sincronizacion la detecta por esa clave y no la
             // duplica (ver StoreSaleRequest/SaleService).
             console.error('Error de conexion en checkout:', error);
-            await checkoutOffline(paymentMethod, amountReceived, total);
+            await checkoutOffline(paymentMethod, amountReceived, total, payments, cashAmount);
             return;
         } finally {
             checkoutBtn.disabled = cart.items.length === 0;
@@ -1345,6 +1408,7 @@ document.addEventListener('DOMContentLoaded', function() {
         efectivo: 'Efectivo',
         tarjeta: 'Tarjeta',
         transferencia: 'Transferencia',
+        mixto: 'Combinado',
     };
 
     function escapeHtml(str) {
@@ -1361,7 +1425,7 @@ document.addEventListener('DOMContentLoaded', function() {
             </div>
         `).join('');
 
-        const cashLinesHtml = (sale.payment_method === 'efectivo' && typeof sale.amount_received === 'number') ? `
+        const cashLinesHtml = (typeof sale.amount_received === 'number') ? `
             <div class="flex justify-between mt-1">
                 <span>Recibido:</span>
                 <span>${currencySymbol}${sale.amount_received.toFixed(2)}</span>
@@ -1414,6 +1478,7 @@ document.addEventListener('DOMContentLoaded', function() {
                 <span>Pago:</span>
                 <span>${paymentMethodLabels[sale.payment_method] || sale.payment_method}</span>
             </div>
+            ${(sale.payments || []).map(payment => `<div class="flex justify-between"><span>${paymentMethodLabels[payment.method]}:</span><span>${currencySymbol}${Number(payment.amount).toFixed(2)}</span></div>`).join('')}
             ${cashLinesHtml}
             <div class="border-t border-dashed border-slate-400 my-2"></div>
             <p class="text-center mt-2">${escapeHtml(ticketFooter)}</p>
@@ -1422,6 +1487,10 @@ document.addEventListener('DOMContentLoaded', function() {
 
     function openTicketModal(sale) {
         ticketContent.innerHTML = buildTicketHtml(sale);
+        paymentMethodSelect.value = 'efectivo';
+        mixedCardAmount.value = '';
+        mixedTransferAmount.value = '';
+        toggleCashSection();
         ticketModal.classList.remove('hidden');
         ticketModal.classList.add('flex');
     }

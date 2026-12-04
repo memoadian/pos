@@ -62,7 +62,7 @@
             </a>
         @endcan
 
-        @canany(['ver ventas', 'ver historial cajas', 'ver gastos', 'ver reportes'])
+        @if(auth()->user()->can('viewAny', App\Models\Sale::class) || auth()->user()->canAny(['ver historial cajas', 'ver gastos', 'ver reportes']))
             <div class="pt-4">
                 <p class="px-3 text-xs font-medium text-slate-400 uppercase tracking-wider mb-2">Gestión</p>
 
@@ -98,7 +98,7 @@
                     </a>
                 @endcan
             </div>
-        @endcanany
+        @endif
 
         @canany(['ver sucursales', 'ver departamentos', 'ver tipos de venta'])
             <div class="pt-4">

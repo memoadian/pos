@@ -38,9 +38,10 @@ class SaleService
         ?string $idempotencyKey = null,
         bool $offline = false,
         ?string $soldAt = null,
-        ?string $offlineRef = null
+        ?string $offlineRef = null,
+        ?array $payments = null
     ): Sale {
-        return DB::transaction(function () use ($items, $cashRegister, $clientId, $paymentMethod, $idempotencyKey, $offline, $soldAt, $offlineRef) {
+        return DB::transaction(function () use ($items, $cashRegister, $clientId, $paymentMethod, $idempotencyKey, $offline, $soldAt, $offlineRef, $payments) {
             $subtotal = 0;
             $totalCost = 0;
             $saleItems = [];
@@ -133,6 +134,25 @@ class SaleService
 
             $profit = $subtotal - $totalCost;
 
+            if ($paymentMethod === 'mixto') {
+                $methods = array_column($payments ?? [], 'method');
+                $valid = count($methods) >= 2 && count($methods) <= 3
+                    && count(array_unique($methods)) === count($methods);
+                $paymentCents = 0;
+                foreach ($payments ?? [] as $payment) {
+                    $amount = $payment['amount'] ?? null;
+                    if (! in_array($payment['method'] ?? null, ['efectivo', 'tarjeta', 'transferencia'], true)
+                        || ! is_numeric($amount) || $amount <= 0 || abs($amount * 100 - round($amount * 100)) > 0.00001) {
+                        $valid = false;
+                        break;
+                    }
+                    $paymentCents += (int) round($amount * 100);
+                }
+                if (! $valid || $paymentCents !== (int) round($subtotal * 100)) {
+                    throw new Exception('Los importes de pago deben sumar exactamente el total de la venta.');
+                }
+            }
+
             // Crear la venta
             $sale = Sale::create([
                 'branch_id' => $cashRegister->branch_id,
@@ -148,6 +168,10 @@ class SaleService
                 'offline_ref' => $offlineRef,
                 'stock_issue' => $stockIssue,
             ]);
+
+            if ($paymentMethod === 'mixto') {
+                $sale->payments()->createMany($payments);
+            }
 
             // Crear items y descontar inventario
             foreach ($saleItems as $item) {
@@ -182,20 +206,111 @@ class SaleService
             $cashRegister->increment('total_profit', $profit);
 
             // Actualizar contadores por método de pago
-            switch ($paymentMethod) {
-                case 'efectivo':
-                    $cashRegister->increment('cash_sales', $subtotal);
-                    break;
-                case 'tarjeta':
-                    $cashRegister->increment('card_sales', $subtotal);
-                    break;
-                case 'transferencia':
-                    $cashRegister->increment('transfer_sales', $subtotal);
-                    break;
+            $paymentParts = $paymentMethod === 'mixto'
+                ? $payments
+                : [['method' => $paymentMethod, 'amount' => $subtotal]];
+            foreach ($paymentParts as $payment) {
+                $column = match ($payment['method']) {
+                    'efectivo' => 'cash_sales',
+                    'tarjeta' => 'card_sales',
+                    'transferencia' => 'transfer_sales',
+                };
+                $cashRegister->increment($column, $payment['amount']);
             }
 
             return $sale->load('items.product');
         });
+    }
+
+    /**
+     * Corregir el pago sin alterar la venta ni el inventario. También se
+     * permite en cajas cerradas: el monto contado del cierre no se modifica.
+     */
+    public function changePayment(Sale $sale, string $method, array $amounts, int $userId): Sale
+    {
+        return DB::transaction(function () use ($sale, $method, $amounts, $userId) {
+            $sale = Sale::whereKey($sale->id)->lockForUpdate()->firstOrFail();
+            if ($sale->isCancelled()) {
+                throw new Exception('No se puede cambiar el pago de una venta cancelada.');
+            }
+
+            $columns = ['efectivo' => 'cash_sales', 'tarjeta' => 'card_sales', 'transferencia' => 'transfer_sales'];
+            if (! in_array($method, [...array_keys($columns), 'mixto'], true)) {
+                throw new Exception('Método de pago inválido.');
+            }
+
+            $totalCents = (int) round((float) $sale->total * 100);
+            $newParts = [];
+            if ($method === 'mixto') {
+                foreach ($columns as $name => $column) {
+                    $amount = $amounts[$name] ?? 0;
+                    if (! is_numeric($amount) || $amount < 0 || abs($amount * 100 - round($amount * 100)) > 0.00001) {
+                        throw new Exception('Los importes deben ser válidos y tener como máximo dos decimales.');
+                    }
+                    $cents = (int) round($amount * 100);
+                    if ($cents > 0) {
+                        $newParts[$name] = $cents;
+                    }
+                }
+                if (count($newParts) < 2 || array_sum($newParts) !== $totalCents) {
+                    throw new Exception('Los importes de al menos dos métodos deben sumar exactamente el total de la venta.');
+                }
+            } else {
+                $newParts[$method] = $totalCents;
+            }
+
+            $oldParts = [];
+            if ($sale->payment_method === 'mixto') {
+                foreach ($sale->payments as $payment) {
+                    if (! isset($columns[$payment->method])) {
+                        throw new Exception('El desglose anterior contiene un método inválido.');
+                    }
+                    $oldParts[$payment->method] = (int) round((float) $payment->amount * 100);
+                }
+                if (array_sum($oldParts) !== $totalCents || count($oldParts) < 2) {
+                    throw new Exception('El desglose anterior está incompleto; solicita revisión al administrador.');
+                }
+            } elseif (isset($columns[$sale->payment_method])) {
+                $oldParts[$sale->payment_method] = (int) round((float) $sale->subtotal * 100);
+            } else {
+                throw new Exception('El método anterior no puede corregirse automáticamente.');
+            }
+
+            ksort($oldParts);
+            ksort($newParts);
+            if ($sale->payment_method === $method && $oldParts === $newParts) {
+                return $sale;
+            }
+
+            $register = CashRegister::whereKey($sale->cash_register_id)->lockForUpdate()->firstOrFail();
+            foreach ($columns as $name => $column) {
+                $difference = ($newParts[$name] ?? 0) - ($oldParts[$name] ?? 0);
+                if ($difference > 0) {
+                    $register->increment($column, $difference / 100);
+                } elseif ($difference < 0) {
+                    $register->decrement($column, -$difference / 100);
+                }
+            }
+
+            $snapshot = fn (string $paymentMethod, array $parts) => [
+                'method' => $paymentMethod,
+                'payments' => collect($parts)->map(fn ($cents) => number_format($cents / 100, 2, '.', ''))->all(),
+            ];
+            $sale->paymentChanges()->create([
+                'user_id' => $userId,
+                'before' => $snapshot($sale->payment_method, $oldParts),
+                'after' => $snapshot($method, $newParts),
+            ]);
+            $sale->payments()->delete();
+            if ($method === 'mixto') {
+                foreach ($newParts as $name => $cents) {
+                    $sale->payments()->create(['method' => $name, 'amount' => number_format($cents / 100, 2, '.', '')]);
+                }
+            }
+            $sale->update(['payment_method' => $method]);
+
+            return $sale->load('payments');
+        }, 3);
     }
 
     /**
@@ -207,6 +322,7 @@ class SaleService
     public function cancelSale(Sale $sale, ?string $reason, int $userId): Sale
     {
         return DB::transaction(function () use ($sale, $reason, $userId) {
+            $sale = Sale::whereKey($sale->id)->lockForUpdate()->firstOrFail();
             $sale->loadMissing('items');
 
             if ($sale->isCancelled()) {
@@ -247,16 +363,16 @@ class SaleService
             $cashRegister->decrement('total_sales', $sale->subtotal);
             $cashRegister->decrement('total_profit', $sale->profit);
 
-            switch ($sale->payment_method) {
-                case 'efectivo':
-                    $cashRegister->decrement('cash_sales', $sale->subtotal);
-                    break;
-                case 'tarjeta':
-                    $cashRegister->decrement('card_sales', $sale->subtotal);
-                    break;
-                case 'transferencia':
-                    $cashRegister->decrement('transfer_sales', $sale->subtotal);
-                    break;
+            $paymentParts = $sale->payment_method === 'mixto'
+                ? $sale->payments->toArray()
+                : [['method' => $sale->payment_method, 'amount' => $sale->subtotal]];
+            foreach ($paymentParts as $payment) {
+                $column = match ($payment['method']) {
+                    'efectivo' => 'cash_sales',
+                    'tarjeta' => 'card_sales',
+                    'transferencia' => 'transfer_sales',
+                };
+                $cashRegister->decrement($column, $payment['amount']);
             }
 
             $sale->update([

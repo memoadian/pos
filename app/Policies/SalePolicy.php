@@ -5,6 +5,7 @@ namespace App\Policies;
 use App\Models\Sale;
 use App\Models\User;
 use App\Policies\Concerns\AuthorizesWithPermissions;
+use App\Services\BranchContextService;
 
 class SalePolicy
 {
@@ -15,7 +16,9 @@ class SalePolicy
      */
     public function viewAny(User $user): bool
     {
-        return $this->check($user, 'ver ventas');
+        return $user->hasRole('Vendedor')
+            || $this->check($user, 'ver ventas')
+            || $this->check($user, 'usar punto de venta');
     }
 
     /**
@@ -23,7 +26,18 @@ class SalePolicy
      */
     public function view(User $user, Sale $sale): bool
     {
-        return $user->id === $sale->user_id || $this->check($user, 'ver ventas');
+        return $this->viewAny($user) && $this->canAccessBranch($user, $sale);
+    }
+
+    public function editPayment(User $user, Sale $sale): bool
+    {
+        return $this->viewAny($user) && $this->canAccessBranch($user, $sale) && ! $sale->isCancelled();
+    }
+
+    private function canAccessBranch(User $user, Sale $sale): bool
+    {
+        return $user->hasRole('Admin')
+            || app(BranchContextService::class)->availableBranches($user)->contains('id', $sale->branch_id);
     }
 
     /**
@@ -57,6 +71,6 @@ class SalePolicy
      */
     public function cancel(User $user, Sale $sale): bool
     {
-        return $this->check($user, 'cancelar ventas');
+        return $this->check($user, 'cancelar ventas') && $this->canAccessBranch($user, $sale);
     }
 }

@@ -57,8 +57,36 @@
         <div><span class="text-slate-500">Cajero:</span> <span class="text-slate-900 font-medium">{{ $sale->user->name ?? $sale->user->username ?? '—' }}</span></div>
         <div><span class="text-slate-500">Cliente:</span> <span class="text-slate-900 font-medium">{{ $sale->client?->name ?? '— Sin cliente' }}</span></div>
         <div><span class="text-slate-500">Método de pago:</span> <span class="text-slate-900 font-medium">{{ $methodLabels[$sale->payment_method] ?? ucfirst($sale->payment_method) }}</span></div>
+        @foreach($sale->payments as $payment)
+        <div><span class="text-slate-500">{{ $methodLabels[$payment->method] }}:</span> <span class="text-slate-900 font-medium">{{ money($payment->amount) }}</span></div>
+        @endforeach
         <div><span class="text-slate-500">Caja:</span> <span class="text-slate-900 font-medium">#{{ $sale->cash_register_id }}</span></div>
+        @can('editPayment', $sale)
+        <div><a href="{{ route('sales.payment.edit', $sale) }}" class="text-cyan-700 hover:text-cyan-900 font-medium">Cambiar método de pago</a></div>
+        @endcan
     </div>
+
+    @if($sale->paymentChanges->isNotEmpty())
+    <section class="bg-white rounded-lg border border-slate-200 p-4">
+        <h2 class="font-semibold text-slate-900">Cambios de pago</h2>
+        <ul class="mt-3 space-y-3 text-sm text-slate-600">
+            @foreach($sale->paymentChanges->sortByDesc('id') as $change)
+            <li>
+                <p>{{ $change->created_at->format('d/m/Y H:i') }} · {{ $change->user->name ?? 'Usuario no disponible' }}</p>
+                <p class="mt-1">
+                    @foreach(['before' => 'Antes', 'after' => 'Después'] as $key => $label)
+                    <span class="inline-block mr-3"><span class="font-medium">{{ $label }}:</span>
+                        @foreach($change->$key['payments'] as $method => $amount)
+                            {{ $methodLabels[$method] ?? $method }} {{ money($amount) }}{{ !$loop->last ? ',' : '' }}
+                        @endforeach
+                    </span>
+                    @endforeach
+                </p>
+            </li>
+            @endforeach
+        </ul>
+    </section>
+    @endif
 
     <div class="bg-white rounded-lg border border-slate-200 overflow-hidden">
         <table class="w-full">

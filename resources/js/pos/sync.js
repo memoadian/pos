@@ -49,6 +49,7 @@ async function sendOne(record) {
         body: JSON.stringify({
             items: record.items,
             payment_method: record.payment_method,
+            ...(record.payments ? { payments: record.payments } : {}),
             client_id: record.client_id || null,
             idempotency_key: record.idempotency_key,
             offline: true,

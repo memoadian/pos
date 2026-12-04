@@ -115,6 +115,16 @@ class Sale extends Model
         return $this->hasMany(SaleItem::class);
     }
 
+    public function payments(): HasMany
+    {
+        return $this->hasMany(SalePayment::class);
+    }
+
+    public function paymentChanges(): HasMany
+    {
+        return $this->hasMany(SalePaymentChange::class);
+    }
+
     /**
      * Get the invoice for this sale
      */

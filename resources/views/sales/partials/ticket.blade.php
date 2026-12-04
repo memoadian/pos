@@ -39,5 +39,11 @@
     <span>Pago:</span>
     <span>{{ $methodLabels[$sale->payment_method] ?? ucfirst($sale->payment_method) }}</span>
 </div>
+@foreach($sale->payments as $payment)
+<div class="flex justify-between">
+    <span>{{ $methodLabels[$payment->method] }}:</span>
+    <span>{{ money($payment->amount) }}</span>
+</div>
+@endforeach
 <div class="border-t border-dashed border-slate-400 my-2"></div>
 <p class="text-center mt-2">{{ setting('ticket_footer', '¡Gracias por su compra!') }}</p>
