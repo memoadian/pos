@@ -53,9 +53,10 @@
         </div>
     </div>
 
-    <div class="bg-white rounded-lg border border-slate-200 overflow-hidden">
+    @include('components.filter-feedback')
+    <div id="expensesResults" class="bg-white rounded-lg border border-slate-200 overflow-hidden">
         <div id="expensesSummary">{!! $summary !!}</div>
-        <div class="overflow-x-auto">
+        <div class="overflow-x-auto" role="region" aria-label="Gastos registrados" tabindex="0">
             <table class="w-full">
                 <thead class="bg-slate-50 border-b border-slate-200">
                     <tr>
@@ -87,6 +88,7 @@ const filters = {
     branch: document.getElementById('branchFilter'),
     category: document.getElementById('categoryFilter'),
 };
+const loadExpenses = createTableFilter(document.getElementById('expensesResults'), filter);
 ['start', 'end', 'branch', 'category'].forEach(k => filters[k]?.addEventListener('change', filter));
 
 function filter() {
@@ -96,16 +98,12 @@ function filter() {
     if (filters.branch && filters.branch.value) url.searchParams.append('branch', filters.branch.value);
     if (filters.category.value) url.searchParams.append('category', filters.category.value);
 
-    fetch(url, { headers: { 'X-Requested-With': 'XMLHttpRequest' } })
-        .then(r => r.json())
-        .then(data => {
-            document.getElementById('expensesTable').innerHTML = data.rows;
-            document.getElementById('expensesPagination').innerHTML = data.pagination;
-            document.getElementById('expensesSummary').innerHTML = data.summary;
-            document.getElementById('periodTotal').textContent = data.period_total;
-            history.replaceState(null, '', url.search || location.pathname);
-        })
-        .catch(e => console.error('Error:', e));
+    return loadExpenses(url, (data) => {
+        document.getElementById('expensesTable').innerHTML = data.rows;
+        document.getElementById('expensesPagination').innerHTML = data.pagination;
+        document.getElementById('expensesSummary').innerHTML = data.summary;
+        document.getElementById('periodTotal').textContent = data.period_total;
+    });
 }
 </script>
 @endsection

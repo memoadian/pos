@@ -12,12 +12,12 @@
         <div class="flex flex-col md:flex-row gap-3">
             <div class="flex-1 relative">
                 <span class="absolute inset-y-0 left-0 pl-3 flex items-center text-slate-400"><i class="bi bi-search"></i></span>
-                <input type="text" id="searchInput" placeholder="Buscar producto por nombre o código..." autocomplete="off"
+                <input type="text" id="searchInput" aria-label="Buscar producto por nombre o código" placeholder="Buscar producto por nombre o código..." autocomplete="off"
                     class="w-full pl-10 pr-4 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-cyan-500 focus:border-cyan-500 outline-none transition">
-                <div id="searchResults" class="hidden absolute z-20 mt-1 w-full bg-white border border-slate-200 rounded-lg shadow-lg max-h-72 overflow-auto"></div>
+                <div id="searchResults" class="hidden absolute z-20 mt-1 w-full bg-white border border-slate-200 rounded-lg shadow-lg max-h-72 overflow-auto" role="region" aria-label="Resultados del catálogo" aria-live="polite"></div>
             </div>
-            <div class="flex items-center gap-2">
-                <label for="defaultMargin" class="text-sm text-slate-600 whitespace-nowrap">% ganancia por defecto</label>
+            <div class="flex flex-wrap items-center gap-2">
+                <label for="defaultMargin" class="w-full xl:w-auto text-sm text-slate-600">% ganancia por defecto</label>
                 <input type="number" id="defaultMargin" value="30" min="0" max="100" step="0.5"
                     class="w-20 px-2 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-cyan-500 focus:border-cyan-500 outline-none">
                 <button type="button" id="applyMarginToAllBtn"
@@ -48,7 +48,7 @@
 
     {{-- Lista de la cotización --}}
     <div class="bg-white rounded-lg border border-slate-200 overflow-hidden">
-        <div class="overflow-x-auto">
+        <div class="overflow-x-auto" role="region" aria-label="Productos de la cotización" tabindex="0">
             <table class="w-full">
                 <thead class="bg-slate-50 border-b border-slate-200 print:hidden">
                     <tr>
@@ -133,6 +133,7 @@ document.addEventListener('DOMContentLoaded', function () {
     let lines = [];
     let nextId = 1;
     let debounceTimer;
+    let searchRequest;
 
     function money(amount) {
         return currencySymbol + (Number(amount) || 0).toFixed(2);
@@ -176,14 +177,14 @@ document.addEventListener('DOMContentLoaded', function () {
                         ${line.barcode ? `<div class="text-xs text-slate-400">${escapeHtml(line.barcode)}</div>` : ''}
                     </td>
                     <td class="px-4 py-3">
-                        <input type="number" min="0" step="0.01" value="${line.cost}" data-field="cost"
+                        <input type="number" min="0" step="0.01" value="${line.cost}" data-field="cost" aria-label="Costo de ${escapeHtml(line.name)}"
                             class="w-24 px-2 py-1 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-cyan-500 focus:border-cyan-500 outline-none">
                     </td>
                     <td class="px-4 py-3">
                         <div class="flex items-center gap-2">
-                            <input type="range" min="0" max="100" step="1" value="${line.marginPct}" data-field="marginRange" class="w-24 accent-cyan-600">
+                            <input type="range" min="0" max="100" step="1" value="${line.marginPct}" data-field="marginRange" aria-label="Ajustar porcentaje de ganancia de ${escapeHtml(line.name)}" class="w-24 min-h-11 accent-cyan-600">
                             <div class="relative">
-                                <input type="number" min="0" max="100" step="0.5" value="${line.marginPct}" data-field="marginNumber"
+                                <input type="number" min="0" max="100" step="0.5" value="${line.marginPct}" data-field="marginNumber" aria-label="Porcentaje de ganancia de ${escapeHtml(line.name)}"
                                     class="w-16 pr-5 px-2 py-1 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-cyan-500 outline-none">
                                 <span class="absolute right-2 top-1/2 -translate-y-1/2 text-xs text-slate-400 pointer-events-none">%</span>
                             </div>
@@ -191,12 +192,12 @@ document.addEventListener('DOMContentLoaded', function () {
                     </td>
                     <td class="px-4 py-3 font-medium text-emerald-700" data-cell="price">${money(price)}</td>
                     <td class="px-4 py-3">
-                        <input type="number" min="1" step="1" value="${line.qty}" data-field="qty"
+                        <input type="number" min="1" step="1" value="${line.qty}" data-field="qty" aria-label="Cantidad de ${escapeHtml(line.name)}"
                             class="w-16 px-2 py-1 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-cyan-500 outline-none">
                     </td>
                     <td class="px-4 py-3 font-medium text-slate-900" data-cell="subtotal">${money(subtotal)}</td>
                     <td class="px-4 py-3 text-right print:hidden">
-                        <button type="button" data-action="remove" class="text-red-500 hover:text-red-700" title="Quitar">
+                        <button type="button" data-action="remove" class="size-11 text-red-600 hover:text-red-700" aria-label="Quitar ${escapeHtml(line.name)} de la cotización">
                             <i class="bi bi-trash"></i>
                         </button>
                     </td>
@@ -340,17 +341,21 @@ document.addEventListener('DOMContentLoaded', function () {
 
     // Búsqueda de productos del catálogo (nombre o código de barras).
     searchInput.addEventListener('input', function () {
+        searchRequest?.abort();
         clearTimeout(debounceTimer);
+        searchResults.classList.add('hidden');
         debounceTimer = setTimeout(runSearch, 300);
     });
 
     document.addEventListener('click', function (e) {
         if (!searchResults.contains(e.target) && e.target !== searchInput) {
+            clearTimeout(debounceTimer);
+            searchRequest?.abort();
             searchResults.classList.add('hidden');
         }
     });
 
-    function runSearch() {
+    async function runSearch() {
         const query = searchInput.value.trim();
         if (query.length < 1) {
             searchResults.classList.add('hidden');
@@ -361,10 +366,28 @@ document.addEventListener('DOMContentLoaded', function () {
         const url = new URL('{{ route("cotizador.products.search") }}');
         url.searchParams.append('query', query);
 
-        fetch(url, { headers: { 'X-Requested-With': 'XMLHttpRequest', 'Accept': 'application/json' } })
-            .then((r) => r.json())
-            .then((data) => renderSearchResults(data.products))
-            .catch((e) => console.error('Error:', e));
+        searchRequest?.abort();
+        const controller = new AbortController();
+        searchRequest = controller;
+        searchResults.innerHTML = '<p class="p-3 text-sm text-slate-600">Buscando en el catálogo…</p>';
+        searchResults.classList.remove('hidden');
+        try {
+            const response = await fetch(url, {
+                signal: controller.signal,
+                headers: { 'X-Requested-With': 'XMLHttpRequest', Accept: 'application/json' },
+            });
+            if (!response.ok) throw new Error(`HTTP ${response.status}`);
+            const data = await response.json();
+            if (!controller.signal.aborted) renderSearchResults(data.products);
+        } catch {
+            if (controller.signal.aborted) return;
+            searchResults.innerHTML = `<p role="alert" class="px-3 pt-3 text-sm text-red-800">No se pudo buscar en el catálogo.</p>
+                <button type="button" class="min-h-11 rounded px-3 text-sm font-semibold text-cyan-700 underline">Reintentar</button>`;
+            searchResults.querySelector('button').addEventListener('click', () => {
+                searchInput.focus();
+                runSearch();
+            });
+        }
     }
 
     function renderSearchResults(products) {
@@ -374,8 +397,8 @@ document.addEventListener('DOMContentLoaded', function () {
             return;
         }
 
-        searchResults.innerHTML = products.map((p) => `
-            <button type="button" data-product='${JSON.stringify(p)}' class="w-full text-left px-4 py-2 hover:bg-slate-50 border-b border-slate-100 last:border-0 flex items-center justify-between gap-2">
+        searchResults.innerHTML = products.map((p, index) => `
+            <button type="button" data-product-index="${index}" class="w-full min-h-11 text-left px-4 py-2 hover:bg-slate-50 border-b border-slate-100 last:border-0 flex items-center justify-between gap-2">
                 <span>
                     <span class="block text-sm font-medium text-slate-900">${escapeHtml(p.name)}</span>
                     ${p.barcode ? `<span class="block text-xs text-slate-400">${escapeHtml(p.barcode)}</span>` : ''}
@@ -385,9 +408,9 @@ document.addEventListener('DOMContentLoaded', function () {
         `).join('');
         searchResults.classList.remove('hidden');
 
-        searchResults.querySelectorAll('[data-product]').forEach((btn) => {
+        searchResults.querySelectorAll('[data-product-index]').forEach((btn) => {
             btn.addEventListener('click', function () {
-                const p = JSON.parse(this.dataset.product);
+                const p = products[Number(this.dataset.productIndex)];
                 addLine({
                     id: nextId++,
                     name: p.name,

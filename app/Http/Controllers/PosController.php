@@ -8,6 +8,7 @@ use App\Models\Product;
 use App\Models\Sale;
 use App\Services\BranchContextService;
 use App\Services\SaleService;
+use App\Services\PosOfflineService;
 use Illuminate\Http\Request;
 
 class PosController extends Controller
@@ -103,6 +104,11 @@ class PosController extends Controller
             'generated_at' => now()->toIso8601String(),
             'products' => $results,
             'count' => $results->count(),
+            'context' => [
+                'user_id' => $request->user()->id,
+                'branch_id' => $branchId,
+                'cash_register_id' => $request->get('current_cash_register')->id,
+            ],
         ]);
     }
 
@@ -183,12 +189,17 @@ class PosController extends Controller
         $idempotencyKey = $request->input('idempotency_key');
 
         try {
+            if ($existing = $request->attributes->get('replayed_sale')) {
+                return response()->json(['success' => true, 'sale' => $this->saleToArray($existing)]);
+            }
             // Si ya se proceso una venta con esta misma clave (por ejemplo,
             // el cajero reintento tras un timeout de red), regresar esa
             // venta en vez de crear una duplicada.
             if ($idempotencyKey) {
                 $existing = Sale::where('idempotency_key', $idempotencyKey)->first();
                 if ($existing) {
+                    abort_unless((int) $existing->user_id === $request->user()->id
+                        && (int) $existing->cash_register_id === $cashRegister->id, 403);
                     return response()->json([
                         'success' => true,
                         'message' => 'Venta procesada exitosamente',
@@ -206,7 +217,8 @@ class PosController extends Controller
                 $request->boolean('offline'),
                 $request->input('sold_at'),
                 $request->input('offline_ref'),
-                $request->input('payments')
+                $request->input('payments'),
+                $request->attributes->get('pos_offline_device')
             );
 
             return response()->json([
@@ -221,6 +233,18 @@ class PosController extends Controller
                 'message' => $e->getMessage(),
             ], 422);
         }
+    }
+
+    public function offlineContext(Request $request)
+    {
+        $validated = $request->validate([
+            'terminal_id' => 'required|uuid',
+            'cash_register_id' => 'required|integer',
+        ]);
+        $register = $request->get('current_cash_register');
+        abort_unless((int) $validated['cash_register_id'] === $register->id, 409, 'La caja activa cambió. Recarga el POS.');
+
+        return response()->json(app(PosOfflineService::class)->enroll($register, $validated['terminal_id']));
     }
 
     /**

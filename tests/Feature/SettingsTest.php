@@ -284,7 +284,7 @@ class SettingsTest extends TestCase
 
         $response = $this->get(route('login'));
 
-        $response->assertSee('--color-cyan-600:oklch(60.9% 0.126 47.6)', false);
+        $response->assertSee('--color-cyan-600:oklch(49% 0.1 47.6)', false);
     }
 
     public function test_sin_logo_el_sidebar_usa_el_icono_por_defecto(): void

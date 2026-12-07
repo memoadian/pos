@@ -1,25 +1,21 @@
-<div id="confirmModal" class="fixed inset-0 z-[90] hidden">
-    <div class="absolute inset-0 bg-black/50" onclick="ConfirmModal.cancel()"></div>
-    <div class="relative flex items-center justify-center min-h-screen p-4">
-        <div class="bg-white rounded-lg shadow-xl max-w-sm w-full">
+<dialog id="confirmModal" class="app-dialog bg-white rounded-lg shadow-xl w-sm"
+        aria-labelledby="confirmModalTitle" aria-describedby="confirmModalMessage">
             <div class="p-6">
                 <div class="flex items-start gap-4">
                     <div id="confirmModalIcon" class="w-10 h-10 rounded-full bg-red-100 flex items-center justify-center flex-shrink-0">
                         <i class="bi bi-exclamation-triangle text-red-600 text-lg"></i>
                     </div>
                     <div class="min-w-0">
-                        <h3 id="confirmModalTitle" class="text-base font-semibold text-slate-900">Confirmar acción</h3>
+                        <h2 id="confirmModalTitle" class="text-base font-semibold text-slate-900">Confirmar acción</h2>
                         <p id="confirmModalMessage" class="mt-1 text-sm text-slate-500">¿Estás seguro?</p>
                     </div>
                 </div>
             </div>
             <div class="flex items-center gap-3 px-6 py-4 bg-slate-50 border-t border-slate-200 rounded-b-lg">
-                <button type="button" id="confirmModalCancel" class="flex-1 px-4 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm font-medium rounded-lg transition-colors">Cancelar</button>
+                <button type="button" id="confirmModalCancel" autofocus class="flex-1 min-h-11 px-3 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm font-medium rounded-lg transition-colors">Cancelar</button>
                 <button type="button" id="confirmModalConfirm" class="flex-1 px-4 py-2.5 bg-red-600 hover:bg-red-700 text-white text-sm font-medium rounded-lg transition-colors">Confirmar</button>
             </div>
-        </div>
-    </div>
-</div>
+</dialog>
 <script>
 const ConfirmModal = (function () {
     const modal = document.getElementById('confirmModal');
@@ -32,12 +28,8 @@ const ConfirmModal = (function () {
     let onConfirmCallback = null;
 
     function close() {
-        modal.classList.add('hidden');
+        modal.close();
         onConfirmCallback = null;
-    }
-
-    function isOpen() {
-        return ! modal.classList.contains('hidden');
     }
 
     /**
@@ -58,9 +50,8 @@ const ConfirmModal = (function () {
     }
 
     cancelBtn.addEventListener('click', close);
-    // El listener va en document (no en el modal) para que Escape cierre aunque el
-    // foco se haya movido fuera; las pantallas con su propio Escape usan isOpen().
-    document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && isOpen()) close(); });
+    modal.addEventListener('cancel', () => { onConfirmCallback = null; });
+    modal.addEventListener('click', (event) => { if (event.target === modal) close(); });
     confirmBtn.addEventListener('click', () => {
         const callback = onConfirmCallback;
         close();
@@ -91,8 +82,8 @@ const ConfirmModal = (function () {
             confirmBtn.classList.toggle('hover:bg-cyan-700', !danger);
 
             onConfirmCallback = onConfirm;
-            modal.classList.remove('hidden');
-            confirmBtn.focus();
+            if (!modal.open) modal.showModal();
+            cancelBtn.focus();
         },
         /**
          * Atajo para el caso mas repetido: confirmar y mandar un DELETE al backend.
@@ -106,8 +97,6 @@ const ConfirmModal = (function () {
                 onConfirm: () => submitMethod(action, method),
             });
         },
-        cancel: close,
-        isOpen,
     };
 })();
 </script>

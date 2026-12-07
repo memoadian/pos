@@ -9,7 +9,7 @@
 
     <!-- Header -->
     <div class="flex items-center gap-3">
-        <a href="{{ route('branches.index') }}"
+        <a href="{{ route('branches.index') }}" aria-label="Volver a Sucursales"
            class="p-2 hover:bg-slate-100 rounded-lg transition-colors">
             <i class="bi bi-arrow-left text-slate-600"></i>
         </a>

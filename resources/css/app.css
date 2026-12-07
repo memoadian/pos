@@ -7,6 +7,45 @@
 @source '../**/*.js';
 
 @theme {
-    --font-sans: 'Instrument Sans', ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji',
+    --font-sans: ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji',
         'Segoe UI Symbol', 'Noto Color Emoji';
+    --color-slate-400: oklch(0.50 0.04 256.788);
+    --color-slate-500: oklch(0.46 0.046 257.417);
+    --color-cyan-500: oklch(0.56 0.115 221.723);
+    --color-cyan-600: oklch(0.49 0.10 221.723);
+    --color-cyan-700: oklch(0.445 0.09 221.723);
+    --color-cyan-800: oklch(0.415 0.08 221.723);
+    --color-emerald-600: oklch(0.49 0.13 163.225);
+    --color-emerald-700: oklch(0.44 0.11 165.612);
+    --color-green-600: oklch(0.49 0.14 149.214);
+    --color-amber-600: oklch(0.49 0.12 58.318);
+    --color-red-500: oklch(0.53 0.20 25.331);
+    --color-red-600: oklch(0.49 0.19 27.325);
+    --color-red-700: oklch(0.44 0.17 27.518);
+    --color-blue-600: oklch(0.51 0.21 262.881);
+    --color-sky-600: oklch(0.49 0.12 242.749);
+}
+
+@layer base {
+    :focus-visible {
+        outline: 2px solid var(--color-cyan-600);
+        outline-offset: 2px;
+    }
+
+    input::placeholder, textarea::placeholder {
+        color: var(--color-slate-400);
+        opacity: 1;
+    }
+
+    dialog::backdrop {
+        background: rgb(15 23 42 / 55%);
+    }
+}
+
+@layer components {
+    .app-dialog {
+        margin: auto;
+        max-inline-size: calc(100% - 2rem);
+        max-block-size: calc(100dvh - 2rem);
+    }
 }

@@ -34,7 +34,7 @@ async function ping() {
             credentials: 'same-origin',
             signal: controller.signal,
         });
-        setOnline(response.ok);
+        setOnline(response.status === 204 && !response.redirected);
     } catch (e) {
         setOnline(false);
     } finally {

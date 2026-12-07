@@ -8,7 +8,7 @@
     @include('components.alerts')
 
     <!-- Header -->
-    <div class="flex items-center justify-between">
+    <div class="flex flex-wrap items-center justify-between gap-3">
         <div>
             <div class="flex items-center gap-2.5">
                 <h1 class="text-xl font-semibold text-slate-900">Gestionar Departamentos</h1>
@@ -36,6 +36,7 @@
                     </span>
                     <input type="text"
                            id="searchInput"
+                           aria-label="Buscar departamento por nombre"
                            value="{{ request('search') }}"
                            placeholder="Buscar por nombre..."
                            class="w-full pl-10 pr-4 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-cyan-500 focus:border-cyan-500 outline-none transition">
@@ -45,9 +46,10 @@
     </div>
 
     <!-- Tabla de Departamentos -->
-    <div class="bg-white rounded-lg border border-slate-200 overflow-hidden">
+    @include('components.filter-feedback')
+    <div id="departmentResults" class="bg-white rounded-lg border border-slate-200 overflow-hidden">
         <div id="departmentsSummary">{!! $summary !!}</div>
-        <div class="overflow-x-auto">
+        <div class="overflow-x-auto" role="region" aria-label="Departamentos" tabindex="0">
             <table class="w-full">
                 <thead class="bg-slate-50 border-b border-slate-200">
                     <tr>
@@ -78,6 +80,7 @@
 // Búsqueda en tiempo real
 const searchInput = document.getElementById('searchInput');
 const tableBody = document.getElementById('departmentsTable');
+const loadDepartments = createTableFilter(document.getElementById('departmentResults'), filterDepartments);
 
 let debounceTimer;
 
@@ -95,21 +98,11 @@ function filterDepartments() {
     const url = new URL('{{ route("departments.index") }}');
     if (search) url.searchParams.append('search', search);
 
-    // AJAX request
-    fetch(url, {
-        headers: {
-            'X-Requested-With': 'XMLHttpRequest'
-        }
-    })
-    .then(response => response.json())
-    .then(data => {
+    return loadDepartments(url, (data) => {
         tableBody.innerHTML = data.rows;
         document.getElementById('departmentsPagination').innerHTML = data.pagination;
         document.getElementById('departmentsSummary').innerHTML = data.summary;
-        // La URL se sincroniza para que recargar conserve la búsqueda.
-        history.replaceState(null, '', url.search || location.pathname);
-    })
-    .catch(error => console.error('Error:', error));
+    });
 }
 
 function confirmDelete(departmentId) {

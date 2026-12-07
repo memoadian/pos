@@ -31,6 +31,7 @@
                     </span>
                     <input type="text"
                            id="searchInput"
+                           aria-label="Buscar permisos"
                            placeholder="Buscar permisos..."
                            class="w-full pl-10 pr-4 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-cyan-500 focus:border-cyan-500 outline-none transition">
                 </div>
@@ -38,7 +39,7 @@
 
             <!-- Filtro por grupo -->
             <div class="w-full md:w-48">
-                <select id="groupFilter"
+                <select id="groupFilter" aria-label="Grupo de permisos"
                         class="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-cyan-500 focus:border-cyan-500 outline-none transition">
                     <option value="">Todos los grupos</option>
                     @foreach($groups as $group)
@@ -51,7 +52,8 @@
 
     <!-- Tabla de Permisos -->
     <div class="bg-white rounded-lg border border-slate-200 overflow-hidden">
-        <div class="overflow-x-auto">
+        @include('components.filter-feedback')
+        <div id="permissionResults" class="overflow-x-auto" role="region" aria-label="Permisos" tabindex="0">
             <table class="w-full">
                 <thead class="bg-slate-50 border-b border-slate-200">
                     <tr>
@@ -86,6 +88,7 @@
 const searchInput = document.getElementById('searchInput');
 const groupFilter = document.getElementById('groupFilter');
 const tableBody = document.getElementById('permissionsTable');
+const loadPermissions = createTableFilter(document.getElementById('permissionResults'), filterPermissions, { format: 'html', remember: false });
 
 let debounceTimer;
 
@@ -99,6 +102,7 @@ searchInput.addEventListener('input', function() {
 groupFilter.addEventListener('change', filterPermissions);
 
 function filterPermissions() {
+    clearTimeout(debounceTimer);
     const search = searchInput.value;
     const group = groupFilter.value;
 
@@ -107,18 +111,9 @@ function filterPermissions() {
     if (search) url.searchParams.append('search', search);
     if (group) url.searchParams.append('group', group);
 
-    // AJAX request
-    fetch(url, {
-        headers: {
-            'X-Requested-With': 'XMLHttpRequest'
-        }
-    })
-    .then(response => response.text())
-    .then(html => {
-        // Actualizar solo el tbody
+    return loadPermissions(url, (html) => {
         tableBody.innerHTML = html;
-    })
-    .catch(error => console.error('Error:', error));
+    });
 }
 
 function showUsage(permissionId) {

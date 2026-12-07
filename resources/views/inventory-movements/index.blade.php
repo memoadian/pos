@@ -25,7 +25,7 @@
         <div id="inlineSection" class="hidden bg-white rounded-lg border border-slate-200 p-4">
             <div class="flex justify-between items-center mb-4">
                 <h3 class="font-semibold text-slate-900">Registro Múltiple de Movimientos</h3>
-                <button id="closeInlineBtn" type="button" class="text-slate-500 hover:text-slate-700">
+                 <button id="closeInlineBtn" type="button" aria-label="Cerrar registro múltiple" class="size-11 text-slate-500 hover:text-slate-700">
                     <i class="bi bi-x-lg"></i>
                 </button>
             </div>
@@ -63,19 +63,20 @@
         <!-- Filtros de Búsqueda -->
         <div class="bg-white rounded-lg border border-slate-200 p-4">
             <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
-                <select class="px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-cyan-500 focus:border-cyan-500" id="typeFilter">
+                <select aria-label="Tipo de movimiento" class="px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-cyan-500 focus:border-cyan-500" id="typeFilter">
                     <option value="">Todos tipos</option>
                     <option value="IN">Entrada</option>
                     <option value="OUT">Salida</option>
                     <option value="ADJUST">Ajuste</option>
                 </select>
-                <input class="px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-cyan-500 focus:border-cyan-500" id="dateFromFilter" type="date">
-                <input class="px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-cyan-500 focus:border-cyan-500" id="dateToFilter" type="date">
+                <input aria-label="Desde" class="px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-cyan-500 focus:border-cyan-500" id="dateFromFilter" type="date">
+                <input aria-label="Hasta" class="px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-cyan-500 focus:border-cyan-500" id="dateToFilter" type="date">
             </div>
         </div>
 
         <!-- Tabla de Movimientos -->
-        <div class="bg-white rounded-lg border border-slate-200 overflow-hidden">
+        @include('components.filter-feedback')
+        <div id="movementResults" class="bg-white rounded-lg border border-slate-200 overflow-x-auto" role="region" aria-label="Historial de movimientos" tabindex="0">
             <table class="w-full">
                 <thead class="bg-slate-50 border-b border-slate-200">
                     <tr>
@@ -96,11 +97,11 @@
     </div>
 
     <!-- Modal Nuevo Movimiento -->
-    <div id="movementModal" class="hidden fixed inset-0 bg-black/80 z-50 flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="movementModalTitle">
-        <div id="modalScrollContainer" class="bg-white rounded-lg p-6 w-full max-w-md max-h-[85vh] overflow-y-auto">
+    <dialog id="movementModal" class="app-dialog bg-white rounded-lg w-md" aria-labelledby="movementModalTitle">
+        <div id="modalScrollContainer" class="p-4 sm:p-6 max-h-[calc(100dvh-2rem)] overflow-y-auto">
             <div class="flex justify-between items-center mb-4">
                 <h2 id="movementModalTitle" class="text-xl font-bold text-slate-900">Nuevo Movimiento</h2>
-                <button id="closeModalBtn" type="button" class="text-slate-500 hover:text-slate-700 text-2xl leading-none">&times;</button>
+                <button id="closeModalBtn" type="button" aria-label="Cerrar nuevo movimiento" class="size-11 shrink-0 text-slate-500 hover:text-slate-700"><i class="bi bi-x-lg" aria-hidden="true"></i></button>
             </div>
 
             <form id="movementForm" class="space-y-4">
@@ -108,11 +109,11 @@
 
                 <!-- Autocomplete Producto -->
                 <div>
-                    <label class="block text-sm font-medium text-slate-700 mb-1">
+                    <label for="modalProductSearch" class="block text-sm font-medium text-slate-700 mb-1">
                         Producto <span class="text-red-500">*</span>
                     </label>
                     <div class="relative">
-                        <input type="text" id="modalProductSearch" autocomplete="off"
+                        <input type="text" id="modalProductSearch" autocomplete="off" aria-describedby="modalStockInfo modalProductError"
                             placeholder="Buscar por nombre o código..."
                             class="w-full px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-cyan-500 focus:border-cyan-500">
                         <input type="hidden" id="modalProductId" name="product_id">
@@ -125,10 +126,10 @@
 
                 <!-- Tipo -->
                 <div>
-                    <label class="block text-sm font-medium text-slate-700 mb-1">
+                    <label for="modalType" class="block text-sm font-medium text-slate-700 mb-1">
                         Tipo <span class="text-red-500">*</span>
                     </label>
-                    <select name="type" id="modalType" required class="w-full px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-cyan-500 focus:border-cyan-500">
+                    <select name="type" id="modalType" required aria-describedby="modalTypeError" class="w-full px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-cyan-500 focus:border-cyan-500">
                         <option value="">Seleccionar...</option>
                         <option value="IN">Entrada (IN)</option>
                         <option value="OUT">Salida (OUT)</option>
@@ -139,10 +140,10 @@
 
                 <!-- Cantidad -->
                 <div>
-                    <label class="block text-sm font-medium text-slate-700 mb-1" id="modalQuantityLabel">
+                    <label for="modalQuantity" class="block text-sm font-medium text-slate-700 mb-1" id="modalQuantityLabel">
                         Cantidad <span class="text-red-500">*</span>
                     </label>
-                    <input type="number" name="quantity" id="modalQuantity" required step="0.01" min="0.01"
+                    <input type="number" name="quantity" id="modalQuantity" required step="0.01" min="0.01" aria-describedby="modalQuantityHint modalQuantityError"
                         class="w-full px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-cyan-500 focus:border-cyan-500">
                     <p class="text-xs mt-1 hidden" id="modalQuantityHint"></p>
                     <span class="text-red-500 text-xs mt-1 block" id="modalQuantityError"></span>
@@ -150,8 +151,8 @@
 
                 <!-- Motivo (Opcional) -->
                 <div>
-                    <label class="block text-sm font-medium text-slate-700 mb-1">Motivo</label>
-                    <textarea name="reason" id="modalReason" rows="2"
+                    <label for="modalReason" class="block text-sm font-medium text-slate-700 mb-1">Motivo</label>
+                    <textarea name="reason" id="modalReason" rows="2" aria-describedby="modalReasonError"
                         class="w-full px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-cyan-500 focus:border-cyan-500"></textarea>
                     <span class="text-red-500 text-xs mt-1 block" id="modalReasonError"></span>
                 </div>
@@ -166,7 +167,7 @@
                 </div>
             </form>
         </div>
-    </div>
+    </dialog>
 @endsection
 
 @section('scripts')
@@ -256,10 +257,13 @@
                 if (e.target === elements.movementModal) closeModal();
             });
 
-            // Escape cierra el modal (si el dropdown de producto ya está cerrado)
-            elements.movementModal.addEventListener('keydown', (e) => {
-                if (e.key === 'Escape') closeModal();
+            elements.movementModal.addEventListener('cancel', (event) => {
+                if (!elements.modalProductResults.classList.contains('hidden')) {
+                    event.preventDefault();
+                    elements.modalProductResults.classList.add('hidden');
+                }
             });
+            elements.movementModal.addEventListener('close', resetModalForm);
 
             // Autocomplete de producto en modal
             elements.modalProductSearch.addEventListener('input', debounce(() => {
@@ -275,14 +279,13 @@
         }
 
         function openModal() {
-            elements.movementModal.classList.remove('hidden');
             resetModalForm();
+            elements.movementModal.showModal();
             elements.modalProductSearch.focus();
         }
 
         function closeModal() {
-            elements.movementModal.classList.add('hidden');
-            resetModalForm();
+            elements.movementModal.close();
         }
 
         function resetModalForm() {
@@ -400,7 +403,7 @@
                 <td class="px-3 py-3">
                     <div class="relative">
                         <input type="text" class="inline-product-search w-full px-2 py-1 border border-slate-300 rounded text-sm"
-                            placeholder="Buscar..." autocomplete="off" data-row-id="${rowId}">
+                            placeholder="Buscar..." aria-label="Buscar producto en fila ${rowId + 1}" autocomplete="off" data-row-id="${rowId}">
                         <input type="hidden" class="inline-product-id" value="" data-row-id="${rowId}">
                         <input type="hidden" class="inline-product-stock" value="" data-row-id="${rowId}">
                         <div class="inline-product-results z-[60] bg-white border border-slate-300 rounded shadow-lg hidden max-h-40 overflow-y-auto" data-row-id="${rowId}"></div>
@@ -408,7 +411,7 @@
                     <p class="inline-stock-info text-[11px] text-slate-400 mt-0.5" data-row-id="${rowId}"></p>
                 </td>
                 <td class="px-3 py-3">
-                    <select class="inline-type w-full px-2 py-1 border border-slate-300 rounded text-sm" data-row-id="${rowId}">
+                    <select class="inline-type w-full px-2 py-1 border border-slate-300 rounded text-sm" aria-label="Tipo de movimiento en fila ${rowId + 1}" data-row-id="${rowId}">
                         <option value="">Tipo</option>
                         <option value="IN">Entrada</option>
                         <option value="OUT">Salida</option>
@@ -417,15 +420,15 @@
                 </td>
                 <td class="px-3 py-3">
                     <input type="number" class="inline-quantity w-full px-2 py-1 border border-slate-300 rounded text-sm"
-                        placeholder="0.00" step="0.01" min="0.01" data-row-id="${rowId}">
+                        placeholder="0.00" aria-label="Cantidad en fila ${rowId + 1}" step="0.01" min="0.01" data-row-id="${rowId}">
                     <p class="inline-quantity-hint text-[11px] mt-0.5 hidden" data-row-id="${rowId}"></p>
                 </td>
                 <td class="px-3 py-3">
                     <input type="text" class="inline-reason w-full px-2 py-1 border border-slate-300 rounded text-sm"
-                        placeholder="Motivo (opcional)" data-row-id="${rowId}">
+                        placeholder="Motivo (opcional)" aria-label="Motivo en fila ${rowId + 1}" data-row-id="${rowId}">
                 </td>
                 <td class="px-3 py-3 text-center">
-                    <button type="button" class="inline-delete text-red-600 hover:text-red-800" data-row-id="${rowId}">
+                    <button type="button" aria-label="Quitar fila ${rowId + 1}" class="inline-delete size-11 text-red-600 hover:text-red-800" data-row-id="${rowId}">
                         <i class="bi bi-trash"></i>
                     </button>
                 </td>
@@ -705,26 +708,22 @@
         }
 
         // ==================== Filtros ====================
+        const loadMovements = createTableFilter(document.getElementById('movementResults'), filter, { format: 'html', remember: false });
+
         function setupFilterEvents() {
             [elements.typeFilter, elements.dateFromFilter, elements.dateToFilter]
                 .forEach(el => el.addEventListener('change', filter));
         }
 
-        async function filter() {
+        function filter() {
             const url = new URL('{{ route("inventory-movements.index") }}');
             if (elements.typeFilter.value) url.searchParams.append('type', elements.typeFilter.value);
             if (elements.dateFromFilter.value) url.searchParams.append('date_from', elements.dateFromFilter.value);
             if (elements.dateToFilter.value) url.searchParams.append('date_to', elements.dateToFilter.value);
 
-            try {
-                const response = await fetch(url, {
-                    headers: {'X-Requested-With': 'XMLHttpRequest'}
-                });
-                const html = await response.text();
+            return loadMovements(url, (html) => {
                 elements.movementsTable.innerHTML = html;
-            } catch (error) {
-                console.error('Error filtering:', error);
-            }
+            });
         }
 
         // ==================== Utilidades ====================

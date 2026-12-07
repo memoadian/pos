@@ -2,14 +2,14 @@
 @section('title', 'Venta #' . $sale->id)
 @section('content')
 @php
-    $methodLabels = ['efectivo' => 'Efectivo', 'tarjeta' => 'Tarjeta', 'transferencia' => 'Transferencia', 'mixto' => 'Mixto'];
+    $methodLabels = ['efectivo' => 'Efectivo', 'tarjeta' => 'Tarjeta', 'transferencia' => 'Transferencia', 'mixto' => 'Combinado'];
 @endphp
 <div class="space-y-6 max-w-3xl">
     @include('components.alerts')
 
-    <div class="flex items-center justify-between">
+    <div class="flex flex-wrap items-center justify-between gap-3">
         <div>
-            <div class="flex items-center gap-2.5">
+            <div class="flex flex-wrap items-center gap-2.5">
                 <h1 class="text-xl font-semibold text-slate-900">Venta #{{ $sale->id }}</h1>
                 @if($sale->isCancelled())
                     <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-red-100 text-red-700"><i class="bi bi-x-circle mr-1"></i>Cancelada</span>
@@ -28,8 +28,8 @@
                 <p class="text-xs text-slate-400">Cobrada: {{ $sale->sold_at->format('d/m/Y H:i') }}</p>
             @endif
         </div>
-        <div class="flex items-center gap-2">
-            <button type="button" onclick="document.getElementById('saleTicketModal').classList.remove('hidden')"
+        <div class="flex flex-wrap items-center gap-2">
+            <button type="button" onclick="document.getElementById('saleTicketModal').showModal()"
                 class="inline-flex items-center gap-2 px-3 py-2 text-sm font-medium text-slate-600 hover:bg-slate-100 rounded-lg transition-colors">
                 <i class="bi bi-printer"></i><span>Reimprimir ticket</span>
             </button>
@@ -88,7 +88,7 @@
     </section>
     @endif
 
-    <div class="bg-white rounded-lg border border-slate-200 overflow-hidden">
+    <div class="bg-white rounded-lg border border-slate-200 overflow-x-auto" role="region" aria-label="Productos de la venta" tabindex="0">
         <table class="w-full">
             <thead class="bg-slate-50 border-b border-slate-200">
                 <tr>
@@ -122,15 +122,13 @@
     @if(!$sale->isCancelled())
     @can('cancel', $sale)
     <div class="flex justify-end">
-        <button type="button" onclick="document.getElementById('cancelSaleModal').classList.remove('hidden')"
+        <button id="cancelSaleAction" type="button" onclick="document.getElementById('cancelSaleModal').showModal()"
             class="inline-flex items-center gap-2 px-4 py-2 bg-red-600 hover:bg-red-700 text-white text-sm font-medium rounded-lg transition-colors">
             <i class="bi bi-x-circle"></i><span>Cancelar venta</span>
         </button>
     </div>
 
-    <div id="cancelSaleModal" class="fixed inset-0 z-[90] hidden">
-        <div class="absolute inset-0 bg-black/50" onclick="document.getElementById('cancelSaleModal').classList.add('hidden')"></div>
-        <div class="relative flex items-center justify-center min-h-screen p-4">
+    <dialog id="cancelSaleModal" class="app-dialog rounded-lg w-md" aria-labelledby="cancel-sale-title" aria-describedby="cancel-sale-description">
             <form method="POST" action="{{ route('sales.cancel', $sale) }}" class="bg-white rounded-lg shadow-xl max-w-md w-full">
                 @csrf
                 <div class="p-6">
@@ -139,8 +137,8 @@
                             <i class="bi bi-exclamation-triangle text-red-600 text-lg"></i>
                         </div>
                         <div class="min-w-0">
-                            <h3 class="text-base font-semibold text-slate-900">Cancelar venta #{{ $sale->id }}</h3>
-                            <p class="mt-1 text-sm text-slate-500">Se restaurará el inventario y se revertirán los totales de la caja (aunque ya esté cerrada). Esta acción no se puede deshacer.</p>
+                            <h2 id="cancel-sale-title" class="text-base font-semibold text-slate-900">Cancelar venta #{{ $sale->id }}</h2>
+                            <p id="cancel-sale-description" class="mt-1 text-sm text-slate-500">Se restaurará el inventario y se revertirán los totales de la caja (aunque ya esté cerrada). Esta acción no se puede deshacer.</p>
                         </div>
                     </div>
                     <div class="mt-4">
@@ -151,30 +149,28 @@
                     </div>
                 </div>
                 <div class="flex items-center gap-3 px-6 py-4 bg-slate-50 border-t border-slate-200 rounded-b-lg">
-                    <button type="button" onclick="document.getElementById('cancelSaleModal').classList.add('hidden')"
+                    <button type="button" autofocus onclick="document.getElementById('cancelSaleModal').close()"
                         class="flex-1 px-4 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm font-medium rounded-lg transition-colors">No, volver</button>
                     <button type="submit"
                         class="flex-1 px-4 py-2.5 bg-red-600 hover:bg-red-700 text-white text-sm font-medium rounded-lg transition-colors">Sí, cancelar venta</button>
                 </div>
             </form>
-        </div>
-    </div>
+    </dialog>
     @endcan
     @endif
 </div>
 
 {{-- Modal de reimpresión de ticket --}}
-<div id="saleTicketModal" class="hidden fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
-    <div class="bg-white rounded-lg w-full max-w-sm max-h-[90vh] overflow-y-auto">
+<dialog id="saleTicketModal" class="app-dialog bg-white rounded-lg w-sm overflow-y-auto" aria-labelledby="sale-ticket-title">
         <div class="flex justify-between items-center px-4 py-3 border-b border-slate-200">
-            <h2 class="font-semibold text-slate-900">
+            <h2 id="sale-ticket-title" class="font-semibold text-slate-900">
                 <i class="bi bi-receipt mr-1"></i>
                 Ticket de venta #{{ $sale->id }}
             </h2>
-            <button type="button" onclick="document.getElementById('saleTicketModal').classList.add('hidden')" class="text-slate-500 hover:text-slate-700 text-2xl leading-none">&times;</button>
+            <button type="button" aria-label="Cerrar ticket" onclick="document.getElementById('saleTicketModal').close()" class="size-11 shrink-0 text-slate-500 hover:text-slate-700"><i class="bi bi-x-lg" aria-hidden="true"></i></button>
         </div>
 
-        <div id="saleTicketBody" class="p-4 font-mono text-xs leading-relaxed w-[80mm] mx-auto">
+        <div id="saleTicketBody" class="p-4 font-mono text-xs leading-relaxed w-[80mm] max-w-full mx-auto">
             @include('sales.partials.ticket', ['sale' => $sale])
         </div>
 
@@ -184,26 +180,21 @@
                 <i class="bi bi-printer"></i>
                 <span>Imprimir</span>
             </button>
-            <button type="button" onclick="document.getElementById('saleTicketModal').classList.add('hidden')"
+            <button type="button" autofocus onclick="document.getElementById('saleTicketModal').close()"
                     class="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm font-medium rounded-lg transition-colors">
                 Cerrar
             </button>
         </div>
-    </div>
-</div>
+</dialog>
 
 @endsection
 
 @section('scripts')
 <script>
-    document.getElementById('saleTicketModal').addEventListener('click', function(e) {
-        if (e.target === this) this.classList.add('hidden');
-    });
-    document.addEventListener('keydown', function(e) {
-        const modal = document.getElementById('saleTicketModal');
-        if (e.key === 'Escape' && !modal.classList.contains('hidden')) {
-            modal.classList.add('hidden');
-        }
+    document.querySelectorAll('#saleTicketModal, #cancelSaleModal').forEach(dialog => {
+        dialog.addEventListener('click', event => {
+            if (event.target === dialog) dialog.close();
+        });
     });
 </script>
 @endsection

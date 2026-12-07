@@ -29,11 +29,12 @@
     <td class="px-4 py-3">
         <div class="flex items-center justify-end gap-2">
             <a href="{{ route('permissions.edit', $permission) }}"
+               aria-label="Editar {{ $permission->name }}"
                class="p-1.5 text-slate-600 hover:text-emerald-600 hover:bg-emerald-50 rounded transition-colors">
                 <i class="bi bi-pencil"></i>
             </a>
             @if($permission->roles->count() === 0)
-            <button onclick="confirmDelete({{ $permission->id }})"
+            <button type="button" onclick="confirmDelete({{ $permission->id }})" aria-label="Eliminar {{ $permission->name }}"
                     class="p-1.5 text-slate-600 hover:text-red-600 hover:bg-red-50 rounded transition-colors">
                 <i class="bi bi-trash"></i>
             </button>

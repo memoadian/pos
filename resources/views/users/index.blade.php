@@ -31,6 +31,7 @@
                     </span>
                     <input type="text"
                            id="searchInput"
+                           aria-label="Buscar usuarios"
                            placeholder="Buscar por nombre, email o usuario..."
                            class="w-full pl-10 pr-4 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-cyan-500 focus:border-cyan-500 outline-none transition">
                 </div>
@@ -38,7 +39,7 @@
 
             <!-- Filtro por sucursal -->
             <div class="w-full md:w-48">
-                <select id="branchFilter"
+                <select id="branchFilter" aria-label="Sucursal"
                         class="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-cyan-500 focus:border-cyan-500 outline-none transition">
                     <option value="">Todas las sucursales</option>
                     @foreach($branches as $branch)
@@ -49,7 +50,7 @@
 
             <!-- Filtro por rol -->
             <div class="w-full md:w-48">
-                <select id="roleFilter"
+                <select id="roleFilter" aria-label="Rol"
                         class="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-cyan-500 focus:border-cyan-500 outline-none transition">
                     <option value="">Todos los roles</option>
                     @foreach($roles as $role)
@@ -60,7 +61,7 @@
 
             <!-- Filtro por estado activo -->
             <div class="w-full md:w-40">
-                <select id="activeFilter"
+                <select id="activeFilter" aria-label="Estado del usuario"
                         class="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-cyan-500 focus:border-cyan-500 outline-none transition">
                     <option value="">Todos los estados</option>
                     <option value="1">Activos</option>
@@ -72,7 +73,8 @@
 
     <!-- Tabla de Usuarios -->
     <div class="bg-white rounded-lg border border-slate-200 overflow-hidden">
-        <div class="overflow-x-auto">
+        @include('components.filter-feedback')
+        <div id="userResults" class="overflow-x-auto" role="region" aria-label="Usuarios" tabindex="0">
             <table class="w-full">
                 <thead class="bg-slate-50 border-b border-slate-200">
                     <tr>
@@ -111,6 +113,7 @@ const branchFilter = document.getElementById('branchFilter');
 const roleFilter = document.getElementById('roleFilter');
 const activeFilter = document.getElementById('activeFilter');
 const tableBody = document.getElementById('usersTable');
+const loadUsers = createTableFilter(document.getElementById('userResults'), filterUsers, { format: 'html', remember: false });
 
 let debounceTimer;
 
@@ -126,6 +129,7 @@ roleFilter.addEventListener('change', filterUsers);
 activeFilter.addEventListener('change', filterUsers);
 
 function filterUsers() {
+    clearTimeout(debounceTimer);
     const search = searchInput.value;
     const branch = branchFilter.value;
     const role = roleFilter.value;
@@ -138,18 +142,9 @@ function filterUsers() {
     if (role) url.searchParams.append('role', role);
     if (isActive) url.searchParams.append('is_active', isActive);
 
-    // AJAX request
-    fetch(url, {
-        headers: {
-            'X-Requested-With': 'XMLHttpRequest'
-        }
-    })
-    .then(response => response.text())
-    .then(html => {
-        // Actualizar solo el tbody
+    return loadUsers(url, (html) => {
         tableBody.innerHTML = html;
-    })
-    .catch(error => console.error('Error:', error));
+    });
 }
 
 function confirmDelete(userId) {

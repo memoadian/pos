@@ -20,8 +20,8 @@ namespace App\Support;
 class ColorRamp
 {
     /**
-     * L (luminosidad, %) y C (croma) de cyan-50..950 en Tailwind v4, leidos
-     * del CSS compilado. Son el molde de la escala; el hue se sustituye.
+     * Luminosidad (%) y croma de cyan-50..950. Los tonos 500–800 coinciden
+     * con los del tema de la aplicación para foco y texto de acción.
      *
      * @var array<int, array{0: float, 1: float}>
      */
@@ -31,10 +31,10 @@ class ColorRamp
         200 => [91.7, 0.080],
         300 => [86.5, 0.127],
         400 => [78.9, 0.154],
-        500 => [71.5, 0.143],
-        600 => [60.9, 0.126],
-        700 => [52.0, 0.105],
-        800 => [45.0, 0.085],
+        500 => [56.0, 0.115],
+        600 => [49.0, 0.100],
+        700 => [44.5, 0.090],
+        800 => [41.5, 0.080],
         900 => [39.8, 0.070],
         950 => [30.2, 0.056],
     ];

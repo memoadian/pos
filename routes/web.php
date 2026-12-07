@@ -174,6 +174,7 @@ Route::middleware('auth')->group(function () {
         Route::post('/open', [CashRegisterController::class, 'storeOpen'])->name('store-open');
         Route::get('/close', [CashRegisterController::class, 'close'])->name('close');
         Route::post('/close', [CashRegisterController::class, 'storeClose'])->name('store-close');
+        Route::post('/offline-clearance', [CashRegisterController::class, 'prepareOfflineClose'])->name('offline-clearance');
         Route::get('/{cashRegister}', [CashRegisterController::class, 'show'])->name('show');
         Route::post('/movement/add', [CashRegisterController::class, 'addMovement'])->name('movement.add');
 
@@ -190,6 +191,12 @@ Route::middleware('auth')->group(function () {
     });
 
     // POS - Punto de Venta (requiere permiso y caja abierta)
+    // Recuperación autenticada desde página o service worker, sin depender
+    // de la sucursal actualmente seleccionada ni del HTML cacheado.
+    Route::get('/pos/sync-session', function () {
+        return response()->json(['user_id' => auth()->id(), 'csrf_token' => csrf_token()])
+            ->header('Cache-Control', 'no-store');
+    })->name('pos.sync-session');
     Route::middleware(['role_or_permission:Admin|Manager|Vendedor|usar punto de venta', 'pos.cash-register'])
         ->prefix('pos')->name('pos.')->group(function () {
             Route::get('/', [PosController::class, 'index'])->name('index');
@@ -200,5 +207,6 @@ Route::middleware('auth')->group(function () {
             Route::get('/products/search', [PosController::class, 'searchProducts'])->name('products.search');
             Route::post('/validate-stock', [PosController::class, 'validateStock'])->name('validate-stock');
             Route::post('/checkout', [PosController::class, 'checkout'])->name('checkout');
+            Route::post('/offline-context', [PosController::class, 'offlineContext'])->name('offline-context');
         });
 });

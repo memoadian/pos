@@ -11,16 +11,12 @@
     <link rel="icon" type="image/png" sizes="16x16" href="{{ asset('favicon-16x16.png') }}">
     <link rel="apple-touch-icon" href="{{ asset('apple-touch-icon.png') }}">
 
-    <link rel="preconnect" href="https://fonts.bunny.net">
-    <link href="https://fonts.bunny.net/css?family=inter:400,500,600,700" rel="stylesheet" />
-    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
-
     @vite(['resources/css/app.css', 'resources/js/app.js'])
 
     @include('components.theme-style')
 </head>
 <body class="min-h-screen bg-slate-100 flex items-center justify-center p-4">
-    <div class="w-full max-w-sm">
+    <main class="w-full max-w-sm">
         <!-- Logo -->
         <div class="text-center mb-8">
             <div class="inline-flex mb-4">
@@ -53,6 +49,8 @@
                             type="text"
                             id="login"
                             name="login"
+                            autocomplete="username"
+                            @error('login') aria-invalid="true" aria-describedby="login-error" @enderror
                             value="{{ old('login') }}"
                             class="w-full pl-10 pr-4 py-2.5 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-cyan-500 focus:border-cyan-500 outline-none transition @error('login') border-red-400 @enderror"
                             placeholder="usuario@ejemplo.com"
@@ -61,7 +59,7 @@
                         >
                     </div>
                     @error('login')
-                        <p class="mt-1.5 text-sm text-red-600 flex items-center gap-1">
+                        <p id="login-error" class="mt-1.5 text-sm text-red-600 flex items-center gap-1">
                             <i class="bi bi-exclamation-circle"></i>
                             {{ $message }}
                         </p>
@@ -81,20 +79,24 @@
                             type="password"
                             id="password"
                             name="password"
-                            class="w-full pl-10 pr-10 py-2.5 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-cyan-500 focus:border-cyan-500 outline-none transition @error('password') border-red-400 @enderror"
+                            autocomplete="current-password"
+                            @error('password') aria-invalid="true" aria-describedby="password-error" @enderror
+                            class="w-full pl-10 pr-12 py-2.5 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-cyan-500 focus:border-cyan-500 outline-none transition @error('password') border-red-400 @enderror"
                             placeholder="••••••••"
                             required
                         >
                         <button
                             type="button"
-                            onclick="togglePassword()"
-                            class="absolute inset-y-0 right-0 pr-3 flex items-center text-slate-400 hover:text-slate-600"
+                            aria-label="Mostrar contraseña"
+                            aria-controls="password"
+                            onclick="togglePassword(this)"
+                            class="absolute inset-y-0 right-0 w-11 flex items-center justify-center text-slate-500 hover:text-slate-700"
                         >
-                            <i id="eyeIcon" class="bi bi-eye text-lg"></i>
+                            <i id="eyeIcon" class="bi bi-eye text-lg" aria-hidden="true"></i>
                         </button>
                     </div>
                     @error('password')
-                        <p class="mt-1.5 text-sm text-red-600 flex items-center gap-1">
+                        <p id="password-error" class="mt-1.5 text-sm text-red-600 flex items-center gap-1">
                             <i class="bi bi-exclamation-circle"></i>
                             {{ $message }}
                         </p>
@@ -131,10 +133,10 @@
         <p class="text-center text-xs text-slate-500 mt-6">
             © {{ date('Y') }} {{ setting('site_name') }}
         </p>
-    </div>
+    </main>
 
     <script>
-        function togglePassword() {
+        function togglePassword(button) {
             const input = document.getElementById('password');
             const icon = document.getElementById('eyeIcon');
             if (input.type === 'password') {
@@ -144,6 +146,7 @@
                 input.type = 'password';
                 icon.classList.replace('bi-eye-slash', 'bi-eye');
             }
+            button.setAttribute('aria-label', input.type === 'password' ? 'Mostrar contraseña' : 'Ocultar contraseña');
         }
 
         document.getElementById('loginForm').addEventListener('submit', function() {

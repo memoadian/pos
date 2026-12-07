@@ -10,6 +10,12 @@ const CATALOG_URL = '/pos/catalog';
 let cache = [];
 let generatedAt = null;
 let loaded = false;
+let contextKey = null;
+let expectedContext;
+export function configure(expected) {
+    expectedContext = expected;
+    contextKey = `${expected.user_id}:${expected.branch_id}:${expected.cash_register_id}`;
+}
 
 function normalizeTerm(value) {
     return (value || '').toString().trim().toLowerCase();
@@ -22,8 +28,9 @@ export async function loadFromDb() {
     if (loaded) return cache;
 
     try {
-        cache = await db.getAll('products');
-        const meta = await db.get('meta', 'catalog');
+        if (!contextKey) throw new Error('Catálogo sin contexto de sucursal');
+        const meta = await db.get('meta', `catalog:${contextKey}`);
+        cache = meta?.products || [];
         generatedAt = meta ? meta.generatedAt : null;
     } catch (e) {
         console.error('No se pudo leer el catalogo local:', e);
@@ -52,13 +59,15 @@ export async function refresh() {
 
         const data = await response.json();
         if (!data.success) throw new Error(data.message || 'Respuesta invalida');
+        if (!expectedContext || Object.keys(expectedContext).some(key => Number(expectedContext[key]) !== Number(data.context?.[key]))) {
+            throw new Error('El catálogo pertenece a otro usuario o caja. Recarga el POS.');
+        }
 
         cache = data.products;
         generatedAt = data.generated_at;
         loaded = true;
 
-        await db.replaceAll('products', cache);
-        await db.put('meta', { key: 'catalog', generatedAt, count: cache.length });
+        await db.put('meta', { key: `catalog:${contextKey}`, generatedAt, products: cache });
 
         return { ok: true, count: cache.length, generatedAt };
     } catch (e) {
@@ -127,11 +136,7 @@ export async function applyLocalSaleDeduction(items) {
         touched.push(product);
     });
 
-    for (const product of touched) {
-        try {
-            await db.put('products', product);
-        } catch (e) {
-            console.error('No se pudo persistir el stock local:', e);
-        }
+    if (touched.length) {
+        await db.put('meta', { key: `catalog:${contextKey}`, generatedAt, products: cache });
     }
 }

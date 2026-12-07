@@ -1,21 +1,21 @@
 @extends('layouts.app')
 @section('title', 'Punto de Venta')
 @section('content')
-<div class="flex flex-col print:hidden lg:h-[calc(100vh-120px)]">
+<div id="posSurface" data-pos-context='@json(["user_id" => auth()->id(), "branch_id" => $branch->id, "cash_register_id" => $cashRegister->id])' class="flex flex-col print:hidden lg:h-[calc(100vh-120px)]">
     {{-- Header del POS --}}
-    <div class="bg-white border-b border-slate-200 px-4 py-3 flex justify-between items-center flex-shrink-0">
-        <div class="flex items-center gap-4">
-            <div class="flex items-center gap-2">
+    <h1 class="sr-only">Punto de venta</h1>
+    <div class="bg-white border-b border-slate-200 px-4 py-2 flex flex-wrap justify-between items-center gap-x-4 gap-y-1 flex-shrink-0">
+        <div class="flex min-w-0 items-center gap-3">
+            <div class="flex min-w-0 items-center gap-2">
                 <i class="bi bi-shop text-cyan-600"></i>
-                <span class="font-medium text-slate-900">{{ $branch->name }}</span>
+                <span class="break-words min-w-0 font-medium text-slate-900">{{ $branch->name }}</span>
             </div>
-            <span class="text-slate-400">|</span>
-            <div class="flex items-center gap-2 text-sm text-slate-600">
+            <div class="flex shrink-0 items-center gap-2 text-sm text-slate-600">
                 <i class="bi bi-cash-stack"></i>
                 <span>Caja #{{ $cashRegister->id }}</span>
             </div>
         </div>
-        <div class="flex items-center gap-3">
+        <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
             {{-- Estado de conexion + ventas por sincronizar. Lo controla
                  resources/js/pos/{connection,sync}.js via window.PosOffline. --}}
             <span id="connectionBadge" class="hidden items-center gap-1.5 text-xs font-medium px-2.5 py-1 rounded-full">
@@ -30,12 +30,16 @@
             </button>
             <a href="{{ route('cash-register.close') }}"
                id="closeCashRegisterLink"
-               class="text-sm text-red-600 hover:text-red-700 flex items-center gap-1">
+               class="min-h-11 text-sm text-red-600 hover:text-red-700 flex items-center gap-1">
                 <i class="bi bi-x-circle"></i>
                 <span>Cerrar Caja</span>
             </a>
         </div>
     </div>
+
+    <p id="backgroundSyncNotice" class="hidden px-4 py-2 text-sm bg-amber-50 text-amber-900" role="status">
+        Este navegador no permite sincronizar en segundo plano. Mantén el POS abierto hasta enviar todas las ventas pendientes.
+    </p>
 
     {{-- Contenido Principal: 2 columnas (apiladas en pantallas angostas).
          En mobile no se fuerza la altura: la pagina crece con el contenido y
@@ -54,10 +58,9 @@
                     </span>
                     <input type="text"
                            id="searchInput"
-                           placeholder="Buscar producto (nombre o codigo)..."
+                           placeholder="Nombre o código de producto"
                            class="w-full pl-10 pr-4 py-3 border border-slate-300 rounded-lg focus:ring-2 focus:ring-cyan-500 focus:border-cyan-500 outline-none transition"
-                           autocomplete="off"
-                           autofocus>
+                           autocomplete="off">
                 </div>
                 <label class="flex items-center gap-2 mt-2 text-sm text-slate-600 cursor-pointer" title="Muestra si hay stock en otras sucursales. Solo puedes vender el stock de tu sucursal actual.">
                     <input type="checkbox" id="allBranches" class="rounded border-slate-300 text-cyan-600 focus:ring-cyan-500">
@@ -66,7 +69,7 @@
             </div>
 
             {{-- Resultados --}}
-            <div class="p-4 lg:flex-1 lg:overflow-auto" id="searchResults" role="region" aria-live="polite" aria-label="Resultados de busqueda">
+            <div class="p-4 max-h-[38dvh] overflow-auto lg:max-h-none lg:flex-1" id="searchResults" role="region" aria-live="polite" aria-label="Resultados de búsqueda">
                 <div class="text-center text-slate-500 py-4 lg:py-8">
                     <i class="bi bi-search text-4xl text-slate-300 mb-3 block"></i>
                     <p>Escribe para buscar productos...</p>
@@ -75,14 +78,19 @@
             </div>
         </div>
 
+        <button type="button" id="mobileOrderLink" class="hidden sticky top-0 z-20 w-full min-h-11 items-center justify-between gap-2 bg-white px-4 py-2 border-b border-slate-200 text-sm font-medium text-cyan-700 lg:hidden">
+            <span>Ver orden <span id="mobileOrderCount"></span></span>
+            <span class="flex items-center gap-2"><span id="mobileOrderTotal" class="tabular-nums"></span><i class="bi bi-arrow-down" aria-hidden="true"></i></span>
+        </button>
+
         {{-- Columna Derecha: Carrito --}}
         <div class="w-full lg:w-1/2 lg:flex-1 flex flex-col bg-slate-50 lg:min-h-0">
             {{-- Header Carrito --}}
             <div class="px-4 py-3 bg-white border-b border-slate-200 flex items-center justify-between">
-                <h2 class="font-semibold text-slate-900">
-                    <i class="bi bi-cart3 mr-2"></i>Orden Actual<span id="cartItemCount" class="font-normal text-slate-500"></span>
+                <h2 id="cartHeading" tabindex="-1" class="font-semibold text-slate-900">
+                    <i class="bi bi-cart3 mr-2" aria-hidden="true"></i>Orden actual<span id="cartItemCount" class="font-normal text-slate-500"></span>
                 </h2>
-                <button onclick="cart.clear()" id="clearCartBtn" class="text-sm text-red-600 hover:text-red-700 hidden">
+                <button type="button" onclick="cart.clear()" id="clearCartBtn" class="min-h-11 shrink-0 whitespace-nowrap px-2 text-sm text-red-600 hover:text-red-700 hidden">
                     <i class="bi bi-trash mr-1"></i>Vaciar
                 </button>
             </div>
@@ -95,10 +103,8 @@
                 </div>
             </div>
 
-            {{-- Totales y Cobrar: en mobile se ve como una hoja propia (esquinas
-                 redondeadas + sombra) para separarla visualmente de la lista de
-                 items ahora que ya no vive en un panel de altura fija. --}}
-            <div class="bg-white border-t border-slate-200 p-3 lg:flex-shrink-0 rounded-t-2xl shadow-[0_-2px_10px_rgba(15,23,42,0.06)] lg:rounded-none lg:shadow-none">
+            {{-- Totales y cobro, separados de los artículos del carrito. --}}
+            <div class="bg-white border-t border-slate-200 p-3 lg:flex-shrink-0 rounded-t-2xl lg:rounded-none">
                 {{-- Subtotal / descuento / total en una sola fila --}}
                 <div class="flex items-center justify-between gap-3 mb-2 text-sm">
                     <div class="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-slate-500 min-w-0">
@@ -112,8 +118,8 @@
                 </div>
 
                 {{-- Método de pago + monto recibido + cambio, todo en una fila --}}
-                <div class="flex items-stretch gap-2 mb-2">
-                    <select id="paymentMethod" class="flex-1 min-w-0 px-2 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-cyan-500 focus:border-cyan-500 outline-none">
+                <div class="flex flex-col items-stretch gap-2 mb-2 sm:flex-row">
+                    <select id="paymentMethod" aria-label="Método de pago" class="min-h-11 flex-1 min-w-0 px-2 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-cyan-600 focus:border-cyan-600 outline-none sm:text-sm">
                         <option value="efectivo">Efectivo</option>
                         <option value="tarjeta">Tarjeta</option>
                         <option value="transferencia">Transferencia</option>
@@ -122,12 +128,12 @@
 
                     <div id="cashAmountSection" class="flex items-stretch gap-2 flex-1 min-w-0">
                         <div class="relative flex-1 min-w-0">
-                            <span class="absolute left-2 top-1/2 -translate-y-1/2 text-slate-400 text-sm pointer-events-none">$</span>
+                            <span class="absolute left-2 top-1/2 -translate-y-1/2 text-slate-500 text-sm pointer-events-none">{{ setting('currency_symbol', '$') }}</span>
                             <input type="number" id="amountReceived" step="0.01" min="0" placeholder="Recibido" aria-label="Monto recibido"
-                                   class="no-spinner w-full h-full pl-5 pr-2 py-2 text-sm text-right border border-slate-300 rounded-lg focus:ring-2 focus:ring-cyan-500 focus:border-cyan-500 outline-none">
+                                   inputmode="decimal" class="no-spinner w-full min-h-11 pl-5 pr-2 py-2 text-right sm:text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-cyan-600 focus:border-cyan-600 outline-none">
                         </div>
                         <div class="shrink-0 flex flex-col justify-center px-2 rounded-lg bg-slate-50 border border-slate-200 text-right leading-tight">
-                            <span class="text-[10px] uppercase tracking-wide text-slate-400">Cambio</span>
+                            <span class="text-xs font-medium text-slate-600">Cambio</span>
                             <span id="changeAmount" class="text-sm font-semibold text-slate-900 tabular-nums">{{ setting('currency_symbol', '$') }}0.00</span>
                         </div>
                     </div>
@@ -137,10 +143,10 @@
                     <p class="text-xs text-slate-600">Ingresa los importes digitales; el resto se paga en efectivo.</p>
                     <div class="grid grid-cols-2 gap-2">
                         <label class="text-xs text-slate-600">Tarjeta
-                            <input id="mixedCardAmount" type="number" min="0" step="0.01" inputmode="decimal" placeholder="0.00" class="mt-1 w-full px-2 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-cyan-500 outline-none">
+                            <input id="mixedCardAmount" type="number" min="0" step="0.01" inputmode="decimal" placeholder="0.00" class="mt-1 w-full min-h-11 px-2 py-2 text-base sm:text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-cyan-500 outline-none">
                         </label>
                         <label class="text-xs text-slate-600">Transferencia
-                            <input id="mixedTransferAmount" type="number" min="0" step="0.01" inputmode="decimal" placeholder="0.00" class="mt-1 w-full px-2 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-cyan-500 outline-none">
+                            <input id="mixedTransferAmount" type="number" min="0" step="0.01" inputmode="decimal" placeholder="0.00" class="mt-1 w-full min-h-11 px-2 py-2 text-base sm:text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-cyan-500 outline-none">
                         </label>
                     </div>
                     <p id="mixedCashDue" class="text-xs text-slate-600" aria-live="polite"></p>
@@ -151,7 +157,7 @@
                         class="w-full py-3 bg-emerald-600 text-white font-medium rounded-lg hover:bg-emerald-700 disabled:bg-slate-300 disabled:cursor-not-allowed transition-colors flex items-center justify-center gap-2"
                         disabled>
                     <i class="bi bi-cash-coin"></i>
-                    <span>Cobrar (F9)</span>
+                     <span>Cobrar<span class="hidden lg:inline"> (F9)</span></span>
                 </button>
             </div>
         </div>
@@ -167,20 +173,19 @@
 </div>
 
 {{-- Toast Container --}}
-<div id="toastContainer" class="fixed top-4 right-4 z-50 space-y-2 print:hidden" role="status" aria-live="polite"></div>
+<div id="toastContainer" class="fixed top-4 right-4 z-50 max-w-[calc(100%-2rem)] space-y-2 pointer-events-none print:hidden" role="status" aria-live="polite"></div>
 
 {{-- Modal de Ticket / Resumen de Venta --}}
-<div id="ticketModal" class="hidden fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
-    <div class="bg-white rounded-lg w-full max-w-sm max-h-[90vh] overflow-y-auto">
+<dialog id="ticketModal" class="app-dialog bg-white rounded-lg w-sm overflow-y-auto" aria-labelledby="ticketTitle">
         <div class="flex justify-between items-center px-4 py-3 border-b border-slate-200">
-            <h2 class="font-semibold text-slate-900">
+            <h2 id="ticketTitle" class="font-semibold text-slate-900">
                 <i class="bi bi-check-circle text-emerald-600 mr-1"></i>
                 Venta completada
             </h2>
-            <button type="button" id="closeTicketModalBtn" class="text-slate-500 hover:text-slate-700 text-2xl leading-none">&times;</button>
+            <button type="button" id="closeTicketModalBtn" aria-label="Cerrar ticket" class="size-11 shrink-0 text-slate-500 hover:text-slate-700"><i class="bi bi-x-lg" aria-hidden="true"></i></button>
         </div>
 
-        <div id="ticketContent" class="p-4 font-mono text-xs leading-relaxed w-[80mm] mx-auto"></div>
+        <div id="ticketContent" class="p-4 font-mono text-xs leading-relaxed w-[80mm] max-w-full mx-auto"></div>
 
         <div class="flex gap-2 px-4 py-3 border-t border-slate-200">
             <button type="button" id="printTicketBtn"
@@ -188,13 +193,12 @@
                 <i class="bi bi-printer"></i>
                 <span>Imprimir Ticket</span>
             </button>
-            <button type="button" id="closeTicketBtn"
+            <button type="button" id="closeTicketBtn" autofocus
                     class="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm font-medium rounded-lg transition-colors">
                 Cerrar
             </button>
         </div>
-    </div>
-</div>
+</dialog>
 
 <style>
     /* Los +/- ya cubren el ajuste de cantidad/precio; las flechas nativas
@@ -215,7 +219,11 @@
 document.addEventListener('DOMContentLoaded', function() {
     // Estado del carrito (persistido en localStorage por caja, para no perder
     // la venta en curso si se recarga la pagina o se navega por accidente)
-    const CART_STORAGE_KEY = 'pos_cart_v2_{{ $cashRegister->id }}';
+    const CART_STORAGE_KEY = 'pos_cart_v3_{{ auth()->id() }}_{{ $cashRegister->id }}';
+    let currentOrderKey = null;
+    let checkoutBusy = false;
+    let checkoutReady = false;
+    document.getElementById('posSurface').inert = true;
 
     // Datos configurables del ticket y de los montos en pantalla. Van antes
     // de cart.load()/cart.render() (mas abajo, pero se ejecutan de inmediato)
@@ -237,22 +245,29 @@ document.addEventListener('DOMContentLoaded', function() {
     // Registrado por resources/js/app.js (modulo, se ejecuta antes que este
     // script porque los modulos @@vite son "deferred" y corren antes de DOMContentLoaded).
     const PosOffline = window.PosOffline;
+    const desktopPos = window.matchMedia('(min-width: 64rem)');
+    const mobileOrderLink = document.getElementById('mobileOrderLink');
+    mobileOrderLink.addEventListener('click', () => document.getElementById('cartHeading').focus());
 
     const cart = {
         items: [],
 
-        save() {
+        save(strict = false) {
             try {
-                localStorage.setItem(CART_STORAGE_KEY, JSON.stringify(this.items));
+                localStorage.setItem(CART_STORAGE_KEY, JSON.stringify({ items: this.items, orderKey: currentOrderKey }));
             } catch (e) {
-                // localStorage no disponible (modo privado, cuota llena, etc.) - no es fatal
+                if (strict) throw new Error('No se pudo proteger el cobro en este navegador. Libera espacio antes de vender.');
             }
         },
 
         load() {
             try {
                 const saved = localStorage.getItem(CART_STORAGE_KEY);
-                if (saved) this.items = JSON.parse(saved);
+                if (saved) {
+                    const draft = JSON.parse(saved);
+                    this.items = draft.items || [];
+                    currentOrderKey = draft.orderKey || null;
+                }
             } catch (e) {
                 this.items = [];
             }
@@ -574,6 +589,8 @@ document.addEventListener('DOMContentLoaded', function() {
                 `;
                 checkoutBtn.disabled = true;
                 clearBtn.classList.add('hidden');
+                mobileOrderLink.classList.add('hidden');
+                mobileOrderLink.classList.remove('max-lg:flex');
                 document.getElementById('cartItemCount').textContent = '';
                 document.getElementById('subtotal').textContent = currencySymbol + '0.00';
                 document.getElementById('total').textContent = currencySymbol + '0.00';
@@ -584,6 +601,8 @@ document.addEventListener('DOMContentLoaded', function() {
             }
 
             clearBtn.classList.remove('hidden');
+            mobileOrderLink.classList.remove('hidden');
+            mobileOrderLink.classList.add('max-lg:flex');
 
             const rows = this.items.map(item => {
                 const priceLevel = this.getPriceLevelName(item, item.quantity);
@@ -617,8 +636,8 @@ document.addEventListener('DOMContentLoaded', function() {
 
                 // Ranura fija: mantiene alineadas las columnas haya o no descuento
                 const revert = lineDiscount > 0
-                    ? `<button type="button" onclick="cart.resetPrice('${item.key}')" title="Quitar descuento -${currencySymbol}${lineDiscount.toFixed(2)}" aria-label="Quitar descuento de ${safeName}" class="w-4 shrink-0 flex items-center justify-center text-emerald-600 hover:text-emerald-800"><i class="bi bi-arrow-counterclockwise text-xs"></i></button>`
-                    : '<span class="w-4 shrink-0"></span>';
+                    ? `<button type="button" onclick="cart.resetPrice('${item.key}')" title="Quitar descuento" aria-label="Quitar descuento de ${safeName}" class="size-11 lg:w-7 lg:h-8 self-end lg:self-auto shrink-0 flex items-center justify-center text-emerald-600 hover:text-emerald-800"><i class="bi bi-arrow-counterclockwise" aria-hidden="true"></i></button>`
+                    : '<span class="lg:w-7 shrink-0"></span>';
 
                 // Vender por importe: solo para tipos a granel/peso/volumen. El
                 // total se vuelve editable y, al cambiarlo, la cantidad se
@@ -626,7 +645,7 @@ document.addEventListener('DOMContentLoaded', function() {
                 // de solo lectura porque ahi la cantidad ya es un entero facil
                 // de teclear directamente.
                 const totalCell = item.allows_decimals
-                    ? `<div class="relative w-[4.5rem] shrink-0">
+                    ? `<div class="relative w-full lg:w-[4.5rem] shrink-0">
                         <span class="absolute left-1 top-1/2 -translate-y-1/2 text-[11px] text-slate-400 pointer-events-none">${currencySymbol}</span>
                         <input type="number"
                                inputmode="decimal"
@@ -635,22 +654,24 @@ document.addEventListener('DOMContentLoaded', function() {
                                min="0"
                                aria-label="Importe a cobrar de ${safeName}"
                                title="Cambia el importe: la cantidad (${escapeHtml(item.unit)}) se ajusta sola"
-                               class="no-spinner w-full h-7 pl-3.5 pr-1 text-right rounded border border-slate-200 font-semibold tabular-nums focus:ring-1 focus:ring-cyan-500 outline-none"
+                               class="no-spinner w-full min-h-11 lg:min-h-8 pl-4 pr-2 text-right rounded border border-slate-300 font-semibold tabular-nums focus:ring-1 focus:ring-cyan-600 outline-none"
                                onchange="cart.setAmount('${item.key}', parseFloat(this.value))">
                     </div>`
-                    : `<div class="w-[4.5rem] text-right font-semibold text-slate-900 tabular-nums shrink-0">${currencySymbol}${(item.quantity * item.unit_price).toFixed(2)}</div>`;
+                    : `<div class="text-right font-semibold text-slate-900 tabular-nums lg:w-[4.5rem] shrink-0">${currencySymbol}${(item.quantity * item.unit_price).toFixed(2)}</div>`;
 
                 return `
-                <div class="flex items-center gap-1.5 px-2 py-1.5 border-b border-slate-200 bg-white hover:bg-slate-50 text-sm" data-cart-key="${item.key}">
-                    <div class="flex-1 min-w-0">
-                        <div class="truncate text-slate-900" title="${safeName}"><span class="font-medium">${safeName}</span>${badge}${warn}</div>
+                <div class="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2 px-3 py-3 lg:flex lg:gap-1.5 lg:p-2 border-b border-slate-200 bg-white hover:bg-slate-50 text-sm" data-cart-key="${item.key}">
+                    <div class="col-span-3 lg:flex-1 min-w-0">
+                        <div class="[overflow-wrap:anywhere] text-slate-900"><span class="font-medium">${safeName}</span>${badge}${warn}</div>
                         ${typeRow}
                     </div>
 
-                    <div class="flex items-center shrink-0">
+                    <div class="shrink-0">
+                      <span class="block lg:hidden text-xs font-medium text-slate-600 mb-1">Cantidad</span>
+                      <div class="flex items-center">
                         <button onclick="cart.updateQuantity('${item.key}', ${item.quantity - qtyStep})"
                                 aria-label="Disminuir cantidad de ${safeName}"
-                                class="w-6 h-7 rounded-l bg-slate-100 hover:bg-slate-200 active:bg-slate-300 flex items-center justify-center text-slate-600"><i class="bi bi-dash"></i></button>
+                                class="size-11 lg:w-7 lg:h-8 rounded-l bg-slate-100 hover:bg-slate-200 active:bg-slate-300 flex items-center justify-center text-slate-700"><i class="bi bi-dash" aria-hidden="true"></i></button>
                         <input type="number"
                                inputmode="${qtyInputMode}"
                                value="${item.quantity}"
@@ -658,15 +679,18 @@ document.addEventListener('DOMContentLoaded', function() {
                                min="0.01"
                                max="${maxQty}"
                                aria-label="Cantidad de ${safeName}"
-                               class="no-spinner w-10 h-7 text-center border-y border-slate-200 focus:ring-1 focus:ring-cyan-500 focus:border-cyan-500 outline-none tabular-nums"
+                               class="no-spinner w-10 h-11 lg:h-8 text-base lg:text-sm text-center border-y border-slate-300 focus:ring-1 focus:ring-cyan-600 outline-none tabular-nums"
                                onchange="cart.updateQuantity('${item.key}', parseFloat(this.value) || 0)">
                         <button onclick="cart.updateQuantity('${item.key}', ${item.quantity + qtyStep})"
                                 aria-label="Aumentar cantidad de ${safeName}"
-                                class="w-6 h-7 rounded-r bg-slate-100 hover:bg-slate-200 active:bg-slate-300 flex items-center justify-center text-slate-600"><i class="bi bi-plus"></i></button>
+                                class="size-11 lg:w-7 lg:h-8 rounded-r bg-slate-100 hover:bg-slate-200 active:bg-slate-300 flex items-center justify-center text-slate-700"><i class="bi bi-plus" aria-hidden="true"></i></button>
+                      </div>
                     </div>
 
-                    <div class="relative w-[4.25rem] shrink-0">
-                        <span class="absolute left-1.5 top-1/2 -translate-y-1/2 text-[11px] pointer-events-none ${item.custom_price ? 'text-emerald-500' : 'text-slate-400'}">$</span>
+                    <div class="min-w-0 lg:w-[4.75rem] lg:shrink-0">
+                      <span class="block lg:hidden text-xs font-medium text-slate-600 mb-1">Precio c/u</span>
+                      <div class="relative">
+                        <span class="absolute left-1.5 top-1/2 -translate-y-1/2 text-xs pointer-events-none ${item.custom_price ? 'text-emerald-600' : 'text-slate-500'}">${escapeHtml(currencySymbol)}</span>
                         <input type="number"
                                inputmode="decimal"
                                value="${(+item.unit_price).toFixed(2)}"
@@ -675,30 +699,44 @@ document.addEventListener('DOMContentLoaded', function() {
                                max="${tierPrice}"
                                aria-label="Precio unitario de ${safeName}"
                                title="Precio c/u (máx ${currencySymbol}${(+tierPrice).toFixed(2)})"
-                               class="no-spinner w-full h-7 pl-4 pr-1 text-right rounded border tabular-nums focus:ring-1 focus:ring-cyan-500 outline-none ${item.custom_price ? 'border-emerald-400 bg-emerald-50 text-emerald-700' : 'border-slate-200'}"
+                               class="no-spinner w-full h-11 lg:h-8 text-base lg:text-sm pl-4 pr-1 text-right rounded border tabular-nums focus:ring-1 focus:ring-cyan-600 outline-none ${item.custom_price ? 'border-emerald-400 bg-emerald-50 text-emerald-700' : 'border-slate-300'}"
                                onchange="cart.setPrice('${item.key}', parseFloat(this.value))">
+                      </div>
                     </div>
                     ${revert}
 
-                    ${totalCell}
+                    <div class="col-span-2 flex items-center gap-3 justify-between lg:block">
+                        <span class="lg:hidden text-xs font-medium text-slate-600">Importe</span>
+                        <div class="min-w-0">${totalCell}</div>
+                    </div>
 
                     <button onclick="cart.remove('${item.key}')"
-                            aria-label="Quitar ${safeName} del carrito"
-                            class="w-6 h-7 shrink-0 flex items-center justify-center text-slate-300 hover:text-red-600 hover:bg-red-50 rounded"><i class="bi bi-trash text-xs"></i></button>
+                             aria-label="Quitar ${safeName} del carrito"
+                             class="size-11 lg:w-8 lg:h-8 shrink-0 flex items-center justify-center text-slate-600 hover:text-red-600 hover:bg-red-50 rounded"><i class="bi bi-trash" aria-hidden="true"></i></button>
                 </div>`;
             }).join('');
 
             const header = `
-                <div class="lg:sticky lg:top-0 z-10 flex items-center gap-1.5 px-2 py-1 bg-slate-100 border-b border-slate-200 text-[10px] font-semibold uppercase tracking-wide text-slate-400">
+                <div class="hidden lg:sticky lg:top-0 z-10 lg:flex items-center gap-1.5 px-2 py-1 bg-slate-100 border-b border-slate-200 text-xs font-semibold text-slate-600">
                     <div class="flex-1 min-w-0">Producto</div>
-                    <div class="w-[5.5rem] text-center shrink-0">Cant.</div>
-                    <div class="w-[4.25rem] text-center shrink-0">P/U</div>
-                    <span class="w-4 shrink-0"></span>
+                    <div class="w-24 text-center shrink-0">Cant.</div>
+                    <div class="w-[4.75rem] text-center shrink-0">Precio c/u</div>
+                    <span class="w-7 shrink-0"></span>
                     <div class="w-[4.5rem] text-right shrink-0">Importe</div>
-                    <span class="w-6 shrink-0"></span>
+                    <span class="w-8 shrink-0"></span>
                 </div>`;
 
+            const focusedControl = document.activeElement;
+            const focusedRow = focusedControl?.closest('[data-cart-key]');
+            const focusedLabel = focusedControl?.getAttribute('aria-label');
             container.innerHTML = header + rows;
+            if (focusedRow && focusedLabel) {
+                const row = [...container.querySelectorAll('[data-cart-key]')]
+                    .find(element => element.dataset.cartKey === focusedRow.dataset.cartKey);
+                const control = [...(row?.querySelectorAll('[aria-label]') ?? [])]
+                    .find(element => element.getAttribute('aria-label') === focusedLabel);
+                (control ?? document.getElementById('cartHeading')).focus({ preventScroll: true });
+            }
 
             const total = this.getTotal();
             const discountTotal = this.getDiscountTotal();
@@ -706,11 +744,13 @@ document.addEventListener('DOMContentLoaded', function() {
             const totalItems = this.items.reduce((sum, item) => sum + item.quantity, 0);
             const totalItemsLabel = totalItems % 1 === 0 ? totalItems : totalItems.toFixed(2);
             document.getElementById('cartItemCount').textContent = ` · ${totalItemsLabel} articulo${totalItems === 1 ? '' : 's'}`;
+            document.getElementById('mobileOrderCount').textContent = `(${totalItemsLabel})`;
+            document.getElementById('mobileOrderTotal').textContent = currencySymbol + total.toFixed(2);
             document.getElementById('subtotal').textContent = currencySymbol + listSubtotal.toFixed(2);
             document.getElementById('total').textContent = currencySymbol + total.toFixed(2);
             document.getElementById('discountRow').classList.toggle('hidden', discountTotal <= 0);
             document.getElementById('discountAmount').textContent = '-' + currencySymbol + discountTotal.toFixed(2);
-            checkoutBtn.disabled = false;
+            checkoutBtn.disabled = !checkoutReady || checkoutBusy;
             this.save();
             if (typeof updateChangeDisplay === 'function') updateChangeDisplay();
         },
@@ -855,15 +895,15 @@ document.addEventListener('DOMContentLoaded', function() {
         searchResults.innerHTML = `
             <div class="text-center text-slate-400 mb-4">
                 <i class="bi bi-search text-3xl text-slate-300 mb-2 block"></i>
-                <p class="text-sm">Escribe para buscar o elige una busqueda reciente</p>
+                <p class="text-sm">Escribe para buscar o elige una búsqueda reciente</p>
             </div>
             <p class="text-xs font-medium text-slate-400 uppercase tracking-wide mb-2">
-                <i class="bi bi-clock-history mr-1"></i>Busquedas recientes
+                <i class="bi bi-clock-history mr-1" aria-hidden="true"></i>Búsquedas recientes
             </p>
             <div class="flex flex-wrap gap-2">
                 ${recentSearches.map(q => `
                     <button type="button"
-                            class="recent-search-chip px-3 py-1.5 bg-slate-100 hover:bg-slate-200 active:bg-slate-300 text-slate-700 text-sm rounded-full transition-colors"
+                            class="recent-search-chip min-h-11 lg:min-h-8 px-3 py-1.5 bg-slate-100 hover:bg-slate-200 active:bg-slate-300 text-slate-700 text-sm rounded-full transition-colors"
                             data-query="${escapeHtml(q)}">
                         ${escapeHtml(q)}
                     </button>
@@ -913,6 +953,7 @@ document.addEventListener('DOMContentLoaded', function() {
             PosOffline.outbox.errorCount(),
         ]);
         const total = pending + errors;
+        document.getElementById('backgroundSyncNotice').classList.toggle('hidden', total === 0 || PosOffline.sync.canSyncInBackground() !== false);
 
         pendingSyncBadge.classList.toggle('hidden', total === 0);
         pendingSyncBadge.classList.toggle('inline-flex', total > 0);
@@ -927,7 +968,7 @@ document.addEventListener('DOMContentLoaded', function() {
 
         // Cerrar la caja con ventas sin sincronizar las dejaria huerfanas
         // (la caja ya no existiria cuando se reintente el envio).
-        if (pending > 0) {
+        if (total > 0) {
             closeCashRegisterLink.classList.add('pointer-events-none', 'opacity-40');
             closeCashRegisterLink.title = 'Hay ventas sin sincronizar. Espera a que se envien antes de cerrar caja.';
         } else {
@@ -946,6 +987,10 @@ document.addEventListener('DOMContentLoaded', function() {
             showToast(`Venta ${event.record.offline_ref} sincronizada`, 'success');
         } else if (event.type === 'rejected') {
             showToast(`Una venta pendiente (${event.record.offline_ref}) fue rechazada: ${event.message || 'revisa el detalle en Ventas'}`, 'error');
+        } else if (event.type === 'auth-required') {
+            showToast('Inicia sesión con el usuario original para sincronizar las ventas pendientes.', 'warning');
+        } else if (event.type === 'storage-error') {
+            showToast('No se pudo acceder a las ventas guardadas. No borres los datos del navegador.', 'error');
         }
         updatePendingBadge();
     });
@@ -1049,7 +1094,7 @@ document.addEventListener('DOMContentLoaded', function() {
             // si no, el cajero no entiende por que salio ese producto.
             const matchedAliases = (product.aliases || []).filter(a => a.toLowerCase().includes(term));
             const aliasNote = matchedAliases.length > 0
-                ? `<p class="text-xs text-slate-500 mt-0.5"><i class="bi bi-at mr-1"></i>${matchedAliases.map(escapeHtml).join(', ')}</p>`
+                ? `<span class="block text-xs text-slate-500 mt-0.5"><i class="bi bi-at mr-1" aria-hidden="true"></i>${matchedAliases.map(escapeHtml).join(', ')}</span>`
                 : '';
 
             // "Buscar en todas las sucursales" no cambia que se pueda agregar
@@ -1057,40 +1102,40 @@ document.addEventListener('DOMContentLoaded', function() {
             // actual), pero si debe reflejarse en pantalla cuanto stock hay
             // en la red para que el cajero pueda informar al cliente.
             const otherBranchesStock = Math.max(0, (product.total_stock ?? product.stock) - product.stock);
-            let stockLabel = product.stock <= 0 ? 'Sin stock aqui' : 'Stock: ' + product.stock;
+            let stockLabel = product.stock <= 0 ? 'Sin stock aquí' : 'Stock: ' + product.stock;
             let otherBranchesNote = '';
             if (otherBranchesStock > 0) {
-                otherBranchesNote = `<p class="text-xs text-slate-500 mt-0.5">${otherBranchesStock} disponible${otherBranchesStock === 1 ? '' : 's'} en otras sucursales</p>`;
+                otherBranchesNote = `<span class="block text-xs text-slate-500 mt-0.5">${otherBranchesStock} disponible${otherBranchesStock === 1 ? '' : 's'} en otras sucursales</span>`;
             }
 
             return `
-                <div class="search-result-item bg-white rounded-lg p-3 mb-2 shadow-sm border transition-colors ${isDisabled ? 'opacity-50 border-slate-200' : 'cursor-pointer border-slate-200 hover:border-cyan-300'} ${idx === highlightIndex ? 'border-cyan-400 bg-cyan-50' : ''}"
+                <button type="button" class="search-result-item block w-full text-left rounded-lg p-3 mb-2 border transition-colors ${isDisabled ? 'bg-slate-50 border-slate-200' : 'bg-white cursor-pointer border-slate-200 hover:border-cyan-600'} ${idx === highlightIndex ? 'border-cyan-400 bg-cyan-50' : ''}"
                      data-index="${idx}"
                      onmouseenter="highlightSearchResult(${idx})"
-                     ${isDisabled ? '' : `onclick="addProductFromSearch(${product.id})"`}>
-                    <div class="flex justify-between items-start">
-                        <div class="flex-1">
-                            <p class="font-medium text-slate-900">${product.name}</p>
-                            <p class="text-sm text-slate-500">${product.department} | ${product.unit}</p>
-                            ${(product.sale_types || []).length > 1 ? `<p class="text-xs text-cyan-700 mt-0.5"><i class="bi bi-tags mr-1"></i>Tambien por ${product.sale_types.filter(o => !o.is_default).map(o => escapeHtml(o.name)).join(', ')}</p>` : ''}
+                     ${isDisabled ? 'disabled' : `onclick="addProductFromSearch(${product.id})"`}>
+                    <span class="flex justify-between items-start gap-3">
+                        <span class="flex-1 min-w-0 [overflow-wrap:anywhere]">
+                            <span class="block font-medium text-slate-900">${escapeHtml(product.name)}</span>
+                            <span class="block text-sm text-slate-500">${escapeHtml(product.department)} | ${escapeHtml(product.unit)}</span>
+                            ${(product.sale_types || []).length > 1 ? `<span class="block text-xs text-cyan-700 mt-0.5"><i class="bi bi-tags mr-1" aria-hidden="true"></i>También por ${product.sale_types.filter(o => !o.is_default).map(o => escapeHtml(o.name)).join(', ')}</span>` : ''}
                             ${aliasNote}
-                            ${product.barcode ? `<p class="text-xs text-slate-400 mt-0.5">${product.barcode}</p>` : ''}
-                        </div>
-                        <div class="text-right ml-3">
-                            <p class="font-bold text-lg text-slate-900">${currencySymbol}${parseFloat(product.price_retail).toFixed(2)}</p>
+                            ${product.barcode ? `<span class="block text-xs text-slate-500 mt-0.5">${escapeHtml(product.barcode)}</span>` : ''}
+                        </span>
+                        <span class="text-right max-w-[42%]">
+                            <span class="block font-bold text-lg text-slate-900 tabular-nums">${escapeHtml(currencySymbol)}${parseFloat(product.price_retail).toFixed(2)}</span>
                             <span class="inline-block px-2 py-0.5 rounded-full text-xs ${stockClass}">
                                 ${stockLabel}
                             </span>
                             ${otherBranchesNote}
-                        </div>
-                    </div>
+                        </span>
+                    </span>
                     ${product.min_wholesale_qty ? `
-                        <div class="mt-2 pt-2 border-t border-slate-100 text-xs text-slate-500">
+                        <span class="block mt-2 pt-2 border-t border-slate-100 text-xs text-slate-500">
                             <span class="mr-3">Mayoreo (${product.min_wholesale_qty}+): ${currencySymbol}${parseFloat(product.price_wholesale).toFixed(2)}</span>
                             ${product.min_super_wholesale_qty ? `<span>Super (${product.min_super_wholesale_qty}+): ${currencySymbol}${parseFloat(product.price_super_wholesale).toFixed(2)}</span>` : ''}
-                        </div>
+                        </span>
                     ` : ''}
-                </div>
+                </button>
             `;
         }).join('');
     }
@@ -1187,7 +1232,28 @@ document.addEventListener('DOMContentLoaded', function() {
     // en reintentos (por ejemplo si la respuesta se pierde por un corte de
     // red): el servidor detecta la clave repetida y regresa la misma venta
     // en vez de crear una duplicada. Solo se limpia tras un exito real.
-    let currentOrderKey = null;
+    // Antes de permitir otro cobro, recuperar el diario durable. Un cobro
+    // que quedó en vuelo no vuelve a convertirse en un carrito "nuevo".
+    PosOffline.context.ready.then(async () => {
+        if (currentOrderKey) {
+            const record = await PosOffline.outbox.find(currentOrderKey);
+            if (record) {
+                currentOrderKey = null;
+                cart.items = [];
+                cart.save(true);
+                showToast('Se recuperó el cobro anterior. Se conserva su misma clave de sincronización.', 'info');
+                if (record.server_sale) openTicketModal(record.server_sale);
+            }
+        }
+        checkoutReady = true;
+        document.getElementById('posSurface').inert = false;
+        cart.render();
+    }).catch(error => {
+        checkoutReady = false;
+        document.getElementById('posSurface').inert = false;
+        document.getElementById('checkoutBtn').disabled = true;
+        showToast(error.message, 'error');
+    });
 
     // Arma el "sale" que consume openTicketModal()/buildTicketHtml() para
     // una venta cobrada sin conexion, con la misma forma que
@@ -1228,27 +1294,15 @@ document.addEventListener('DOMContentLoaded', function() {
     // internet, descuenta el stock del catalogo local y muestra el ticket
     // con un folio provisional. Se usa tanto si ya se sabe que no hay red
     // como si el cobro normal fallo por un error de conexion a medio camino.
-    async function checkoutOffline(paymentMethod, amountReceived, total, payments, cashAmount) {
-        const cartSnapshot = cart.items.map(item => ({ ...item }));
-        const soldAt = new Date().toISOString();
-        const offlineRef = 'OFF-' + currentOrderKey.replace(/-/g, '').slice(0, 8).toUpperCase();
-
-        await PosOffline.outbox.add({
-            idempotency_key: currentOrderKey,
-            items: cart.toPayload(),
-            payment_method: paymentMethod,
-            ...(payments ? { payments } : {}),
-            client_id: null,
-            sold_at: soldAt,
-            offline_ref: offlineRef,
-        });
-
-        await PosOffline.catalog.applyLocalSaleDeduction(cartSnapshot.map(item => ({
+    async function checkoutOffline(record) {
+        await PosOffline.outbox.update(record.idempotency_key, { offline: true });
+        await PosOffline.catalog.applyLocalSaleDeduction(record.cart_snapshot.map(item => ({
             product_id: item.product_id,
             base_quantity: item.quantity * (item.conversion_factor || 1),
         })));
 
-        const ticketSale = buildOfflineTicketSale(offlineRef, soldAt, cartSnapshot, paymentMethod, amountReceived, total, payments, cashAmount);
+        const ticketSale = buildOfflineTicketSale(record.offline_ref, record.sold_at, record.cart_snapshot,
+            record.payment_method, record.amount_received, record.total, record.payments, record.cash_amount);
 
         currentOrderKey = null;
         cart.items = [];
@@ -1256,16 +1310,13 @@ document.addEventListener('DOMContentLoaded', function() {
         resetSearchState();
         resetCashAmount();
         openTicketModal(ticketSale);
-        showToast(`Sin conexión: venta guardada con folio ${offlineRef}, se enviará sola al reconectar`, 'warning');
+        showToast(`Venta guardada con folio ${record.offline_ref}, pendiente de confirmar con el servidor`, 'warning');
         updatePendingBadge();
-
-        const checkoutBtn = document.getElementById('checkoutBtn');
-        checkoutBtn.disabled = cart.items.length === 0;
-        checkoutBtn.innerHTML = '<i class="bi bi-cash-coin"></i><span>Cobrar (F9)</span>';
+        await PosOffline.sync.scheduleBackgroundSync();
     }
 
     window.processCheckout = async function() {
-        if (cart.items.length === 0) return;
+        if (!checkoutReady || checkoutBusy || cart.items.length === 0) return;
 
         const paymentMethod = paymentMethodSelect.value;
         const total = cart.getTotal();
@@ -1302,101 +1353,75 @@ document.addEventListener('DOMContentLoaded', function() {
             }
         }
 
-        if (!currentOrderKey) {
-            currentOrderKey = (crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random()}`);
-        }
-
         const checkoutBtn = document.getElementById('checkoutBtn');
+        const surface = document.getElementById('posSurface');
+        checkoutBusy = true;
+        surface.inert = true;
         checkoutBtn.disabled = true;
         checkoutBtn.innerHTML = '<i class="bi bi-hourglass-split animate-pulse mr-2"></i>Procesando...';
 
-        // Sin conexion, ni tiene caso intentar el fetch: se ahorra el
-        // timeout y se pasa directo a guardar la venta en la outbox.
-        if (!PosOffline.connection.isOnline()) {
-            await checkoutOffline(paymentMethod, amountReceived, total, payments, cashAmount);
-            return;
-        }
-
-        // Revalidar stock antes de cobrar: si otro cajero vendio el mismo
-        // producto mientras estaba en este carrito, se avisa aqui mismo en
-        // vez de esperar a que el cobro completo falle.
         try {
-            const validation = await fetch('{{ route("pos.validate-stock") }}', {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content,
-                    'X-Requested-With': 'XMLHttpRequest',
-                },
-                body: JSON.stringify({ items: cart.toPayload() })
-            }).then(r => r.json());
-
-            if (!validation.all_valid) {
-                const invalidNames = validation.items
-                    .filter(i => !i.valid)
-                    .map(i => {
-                        const cartItem = cart.items.find(c => c.product_id === i.product_id);
-                        return `${cartItem ? cartItem.name : 'Producto'} (disponible: ${i.available})`;
-                    })
-                    .join(', ');
-                showToast(`Stock insuficiente: ${invalidNames}`, 'error');
-                checkoutBtn.disabled = false;
-                checkoutBtn.innerHTML = '<i class="bi bi-cash-coin"></i><span>Cobrar (F9)</span>';
+            await PosOffline.context.assertActive();
+            if (!currentOrderKey) currentOrderKey = crypto.randomUUID();
+            // La clave y la instantánea se persisten ANTES de hacer el POST.
+            // Si se recarga aquí, se recuperan sin generar una venta distinta.
+            cart.save(true);
+            const record = await PosOffline.outbox.add({
+                idempotency_key: currentOrderKey,
+                context: PosOffline.context.get(),
+                items: cart.toPayload(),
+                cart_snapshot: cart.items.map(item => ({ ...item })),
+                payment_method: paymentMethod,
+                ...(payments ? { payments } : {}),
+                sold_at: new Date().toISOString(),
+                offline_ref: 'OFF-' + currentOrderKey.replace(/-/g, '').slice(0, 8).toUpperCase(),
+                offline: !PosOffline.connection.isOnline(),
+                amount_received: amountReceived,
+                cash_amount: cashAmount,
+                total,
+            });
+            // Registrar el trabajo antes de esperar el envío online, para
+            // que el worker lo recupere si se cierra la pestaña en ese punto.
+            await PosOffline.sync.scheduleBackgroundSync();
+            if (!PosOffline.connection.isOnline()) {
+                await checkoutOffline(record);
                 return;
             }
-        } catch (error) {
-            // Si la validacion no responde, se sigue con el cobro normal:
-            // este mismo chequeo se vuelve a hacer dentro de la transaccion del servidor.
-            console.error('Error validando stock:', error);
-        }
-
-        try {
-            const response = await fetch('{{ route("pos.checkout") }}', {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content,
-                    'X-Requested-With': 'XMLHttpRequest',
-                },
-                body: JSON.stringify({
-                    items: cart.toPayload(),
-                    payment_method: paymentMethod,
-                    ...(payments ? { payments } : {}),
-                    idempotency_key: currentOrderKey,
-                })
-            });
-
-            const data = await response.json();
-
-            if (data.success) {
-                const ticketSale = { ...data.sale };
-                if (amountReceived !== null) {
-                    ticketSale.amount_received = amountReceived;
-                    ticketSale.change = amountReceived - cashAmount;
+            const result = await PosOffline.sync.send(record.idempotency_key);
+            const latest = await PosOffline.outbox.find(record.idempotency_key);
+            if (result.sale || latest?.status === 'synced') {
+                const ticketSale = { ...(result.sale || latest.server_sale) };
+                if (record.amount_received !== null) {
+                    ticketSale.amount_received = record.amount_received;
+                    ticketSale.change = record.amount_received - record.cash_amount;
                 }
-
                 currentOrderKey = null;
                 cart.items = [];
                 cart.render();
                 resetSearchState();
                 resetCashAmount();
                 openTicketModal(ticketSale);
+                // El recibo confirmado queda en el diario para recuperar
+                // una recarga que ocurra antes de limpiar el carrito.
+            } else if (result.rejected) {
+                // Rechazo explícito online: no hubo venta. Se conserva el
+                // carrito editable, no una venta incierta para reenviar.
+                await PosOffline.outbox.remove(record.idempotency_key);
+                currentOrderKey = null;
+                cart.save(true);
+                showToast(result.message || 'No se pudo procesar la venta.', 'error');
             } else {
-                showToast(data.message || 'Error al procesar la venta', 'error');
-                checkoutBtn.disabled = false;
-                checkoutBtn.innerHTML = '<i class="bi bi-cash-coin"></i><span>Cobrar (F9)</span>';
+                await checkoutOffline(record);
             }
         } catch (error) {
-            // El fetch fallo (no una respuesta de error, sino que no hubo
-            // respuesta): se trata como venta offline reutilizando el MISMO
-            // idempotency_key, asi que si en realidad si llego al servidor,
-            // el intento de sincronizacion la detecta por esa clave y no la
-            // duplica (ver StoreSaleRequest/SaleService).
-            console.error('Error de conexion en checkout:', error);
-            await checkoutOffline(paymentMethod, amountReceived, total, payments, cashAmount);
-            return;
+            // No convertir errores de almacenamiento en cobros exitosos.
+            // Si ya se guardó el intento, bloquear otro cobro hasta recargar.
+            if (currentOrderKey && await PosOffline.outbox.find(currentOrderKey).catch(() => null)) checkoutReady = false;
+            showToast(error.message || 'No se pudo guardar el cobro. Recarga el POS antes de reintentar.', 'error');
         } finally {
-            checkoutBtn.disabled = cart.items.length === 0;
+            checkoutBusy = false;
+            surface.inert = false;
+            checkoutBtn.disabled = !checkoutReady || cart.items.length === 0;
             checkoutBtn.innerHTML = '<i class="bi bi-cash-coin"></i><span>Cobrar (F9)</span>';
         }
     };
@@ -1491,14 +1516,11 @@ document.addEventListener('DOMContentLoaded', function() {
         mixedCardAmount.value = '';
         mixedTransferAmount.value = '';
         toggleCashSection();
-        ticketModal.classList.remove('hidden');
-        ticketModal.classList.add('flex');
+        if (!ticketModal.open) ticketModal.showModal();
     }
 
     function closeTicketModal() {
-        ticketModal.classList.add('hidden');
-        ticketModal.classList.remove('flex');
-        searchInput.focus();
+        ticketModal.close();
     }
 
     document.getElementById('closeTicketModalBtn').addEventListener('click', closeTicketModal);
@@ -1507,9 +1529,14 @@ document.addEventListener('DOMContentLoaded', function() {
     ticketModal.addEventListener('click', (e) => {
         if (e.target === ticketModal) closeTicketModal();
     });
+    ticketModal.addEventListener('close', () => {
+        if (desktopPos.matches) searchInput.focus();
+        else document.getElementById('cartHeading').focus();
+    });
 
     // Atajos de teclado
     document.addEventListener('keydown', function(e) {
+        if (e.defaultPrevented || document.querySelector('dialog[open]') || document.getElementById('sidebar').contains(e.target)) return;
         // F2: Focus en buscador
         if (e.key === 'F2') {
             e.preventDefault();
@@ -1525,14 +1552,7 @@ document.addEventListener('DOMContentLoaded', function() {
             }
         }
 
-        // Escape: cerrar ticket si esta abierto, si no, limpiar carrito (con confirmacion)
-        if (e.key === 'Escape' && !ticketModal.classList.contains('hidden')) {
-            closeTicketModal();
-            return;
-        }
-        // Con la confirmacion abierta el Escape le toca a ella: si no, cerrarla
-        // volveria a dispararla en el mismo tecleo.
-        if (e.key === 'Escape' && cart.items.length > 0 && !ConfirmModal.isOpen()) {
+        if (e.key === 'Escape' && cart.items.length > 0) {
             ConfirmModal.show({
                 title: 'Cancelar venta',
                 message: '¿Cancelar la venta actual? Se perderán los productos capturados.',
@@ -1550,10 +1570,10 @@ document.addEventListener('DOMContentLoaded', function() {
     function showToast(message, type = 'info') {
         const container = document.getElementById('toastContainer');
         const colors = {
-            success: 'bg-emerald-500',
-            error: 'bg-red-500',
-            info: 'bg-cyan-500',
-            warning: 'bg-amber-500',
+            success: 'bg-emerald-600',
+            error: 'bg-red-600',
+            info: 'bg-cyan-600',
+            warning: 'bg-amber-600',
         };
         const icons = {
             success: 'bi-check-circle',
@@ -1563,7 +1583,7 @@ document.addEventListener('DOMContentLoaded', function() {
         };
 
         const toast = document.createElement('div');
-        toast.className = `${colors[type]} text-white px-4 py-3 rounded-lg shadow-lg transform transition-all duration-300 translate-x-full`;
+        toast.className = `${colors[type]} text-white px-4 py-3 rounded-lg shadow-lg motion-safe:transition-opacity duration-300`;
         toast.innerHTML = `
             <div class="flex items-center gap-2">
                 <i class="bi ${icons[type]}"></i>
@@ -1573,12 +1593,9 @@ document.addEventListener('DOMContentLoaded', function() {
 
         container.appendChild(toast);
 
-        // Animate in
-        setTimeout(() => toast.classList.remove('translate-x-full'), 10);
-
         // Remove after 3s
         setTimeout(() => {
-            toast.classList.add('translate-x-full');
+            toast.classList.add('opacity-0');
             setTimeout(() => toast.remove(), 300);
         }, 3000);
     }

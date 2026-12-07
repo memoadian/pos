@@ -5,7 +5,7 @@
     @include('components.alerts')
 
     <div class="flex items-center gap-3">
-        <a href="{{ route('cash-register.index') }}" class="p-2 hover:bg-slate-100 rounded-lg transition-colors">
+        <a href="{{ route('cash-register.index') }}" aria-label="Volver a Mi Caja" class="p-2 hover:bg-slate-100 rounded-lg transition-colors">
             <i class="bi bi-arrow-left text-slate-600"></i>
         </a>
         <div>
@@ -31,10 +31,10 @@
             </div>
 
             <div>
-                <label class="block text-sm font-medium text-slate-700 mb-2">
+                <label for="opened_at" class="block text-sm font-medium text-slate-700 mb-2">
                     Fecha de Apertura <span class="text-red-500">*</span>
                 </label>
-                <input type="date"
+                <input type="date" id="opened_at"
                        name="opened_at"
                        value="{{ old('opened_at', now()->toDateString()) }}"
                        max="{{ now()->toDateString() }}"
@@ -47,12 +47,12 @@
             </div>
 
             <div>
-                <label class="block text-sm font-medium text-slate-700 mb-2">
+                <label for="opening_amount" class="block text-sm font-medium text-slate-700 mb-2">
                     Monto Inicial en Caja <span class="text-red-500">*</span>
                 </label>
                 <div class="relative">
                     <span class="absolute inset-y-0 left-0 pl-4 flex items-center text-slate-500">$</span>
-                    <input type="number"
+                    <input type="number" id="opening_amount" inputmode="decimal"
                            name="opening_amount"
                            value="{{ old('opening_amount', '0.00') }}"
                            step="0.01"
@@ -68,10 +68,10 @@
             </div>
 
             <div>
-                <label class="block text-sm font-medium text-slate-700 mb-2">
+                <label for="opening_notes" class="block text-sm font-medium text-slate-700 mb-2">
                     Observaciones (Opcional)
                 </label>
-                <textarea name="opening_notes"
+                <textarea name="opening_notes" id="opening_notes"
                           maxlength="500"
                           class="w-full px-4 py-3 border border-slate-300 rounded-lg focus:ring-2 focus:ring-cyan-500 focus:border-cyan-500 outline-none transition @error('opening_notes') border-red-500 @enderror"
                           rows="2"

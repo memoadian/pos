@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\CashRegister;
 use App\Models\CashRegisterMovement;
+use App\Models\PosOfflineDevice;
 use Exception;
 use Illuminate\Support\Facades\DB;
 
@@ -70,6 +71,10 @@ class CashRegisterService
         ?\Carbon\CarbonInterface $closedAt = null
     ): CashRegister {
         return DB::transaction(function () use ($cashRegister, $closingAmount, $notes, $closedAt) {
+            $cashRegister = CashRegister::whereKey($cashRegister->id)->lockForUpdate()->firstOrFail();
+            if (PosOfflineDevice::where('cash_register_id', $cashRegister->id)->whereNull('released_at')->exists()) {
+                throw new Exception('Hay terminales offline sin conciliar. Abre el cierre desde cada terminal, sincroniza todas las ventas (incluidos errores) y vuelve a intentar.');
+            }
             // Verificar que no haya movimientos pendientes
             if ($cashRegister->hasPendingMovements()) {
                 throw new Exception(
@@ -128,6 +133,10 @@ class CashRegisterService
     public function deleteCashRegister(CashRegister $cashRegister): void
     {
         DB::transaction(function () use ($cashRegister) {
+            $cashRegister = CashRegister::whereKey($cashRegister->id)->lockForUpdate()->firstOrFail();
+            if (PosOfflineDevice::where('cash_register_id', $cashRegister->id)->whereNull('released_at')->exists()) {
+                throw new Exception('No puedes eliminar una caja con terminales offline sin conciliar.');
+            }
             if ($cashRegister->sales()->exists()) {
                 throw new Exception(
                     'No puedes eliminar una caja con ventas registradas. '.

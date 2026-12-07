@@ -36,7 +36,10 @@ function setup() {
         cart: { getTotal: () => 100 },
         currencySymbol: '$',
         ticketContent: element(),
-        ticketModal: element(),
+        ticketModal: {
+            open: false,
+            showModal() { this.open = true; },
+        },
         buildTicketHtml: sale => sale.payment_method,
     });
     runInContext(paymentCode + ticketCode, context);
@@ -56,6 +59,7 @@ test('pago combinado calcula efectivo y cambio, y vuelve a efectivo tras el tick
     assert.equal(e.changeAmount.textContent, '$10.00');
     runInContext("openTicketModal({payment_method: 'mixto'})", context);
     assert.equal(context.ticketContent.innerHTML, 'mixto');
+    assert.equal(context.ticketModal.open, true);
     assert.equal(e.paymentMethod.value, 'efectivo');
     assert.equal(e.mixedCardAmount.value, '');
     assert.equal(e.mixedPaymentSection.classList.contains('hidden'), true);

@@ -9,7 +9,7 @@
     <!-- Header -->
     <div>
         <h1 class="text-xl font-semibold text-slate-900">Dashboard</h1>
-        <p class="text-sm text-slate-500 mt-1">Resumen de actividad del día</p>
+        <p class="text-sm text-slate-500 mt-1">Resumen de hoy · {{ $dashboardBranch?->name ?? 'Sin sucursal asignada' }}</p>
     </div>
 
     <!-- Stats -->
@@ -26,7 +26,9 @@
                 </div>
             </div>
             <p class="text-xs text-slate-500 mt-2">
-                @if($salesChange > 0)
+                @if($salesChange === null)
+                    Sin ventas ayer
+                @elseif($salesChange > 0)
                     <span class="text-emerald-600">+{{ number_format($salesChange, 1) }}%</span> vs ayer
                 @elseif($salesChange < 0)
                     <span class="text-red-600">{{ number_format($salesChange, 1) }}%</span> vs ayer
@@ -54,15 +56,15 @@
         <div class="bg-white rounded-lg border border-slate-200 p-4">
             <div class="flex items-center justify-between">
                 <div>
-                    <p class="text-xs font-medium text-slate-500 uppercase tracking-wide">En Caja</p>
-                    <p class="text-2xl font-semibold text-slate-900 mt-1">{{ money($totalInCash) }}</p>
+                    <p class="text-xs font-medium text-slate-500 uppercase tracking-wide">Efectivo esperado</p>
+                    <p class="text-2xl font-semibold text-slate-900 mt-1">{{ $cashAmount === null ? '—' : money($cashAmount) }}</p>
                 </div>
                 <div class="w-10 h-10 bg-emerald-50 rounded-lg flex items-center justify-center">
                     <i class="bi bi-cash-stack text-emerald-600 text-lg"></i>
                 </div>
             </div>
             <p class="text-xs text-slate-500 mt-2">
-                Efectivo: {{ money($cashAmount) }} | Digital: {{ money($digitalAmount) }}
+                {{ $cashAmount === null ? 'Sin caja abierta en esta sucursal' : 'Mi caja · Cobros digitales: '.money($digitalAmount) }}
             </p>
         </div>
 

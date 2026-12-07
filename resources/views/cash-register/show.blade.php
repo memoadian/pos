@@ -5,7 +5,7 @@
     @include('components.alerts')
 
     <div class="flex items-center gap-3">
-        <a href="{{ route('cash-register.index') }}" class="p-2 hover:bg-slate-100 rounded-lg transition-colors">
+        <a href="{{ route('cash-register.index') }}" aria-label="Volver a Mi Caja" class="p-2 hover:bg-slate-100 rounded-lg transition-colors">
             <i class="bi bi-arrow-left text-slate-600"></i>
         </a>
         <div class="flex-1">

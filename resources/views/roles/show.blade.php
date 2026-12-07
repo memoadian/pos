@@ -10,7 +10,7 @@
         <!-- Header -->
         <div class="flex items-center justify-between">
             <div class="flex items-center gap-3">
-                <a class="p-2 hover:bg-slate-100 rounded-lg transition-colors" href="{{ route('roles.index') }}">
+                <a class="p-2 hover:bg-slate-100 rounded-lg transition-colors" href="{{ route('roles.index') }}" aria-label="Volver a Roles">
                     <i class="bi bi-arrow-left text-slate-600"></i>
                 </a>
                 <div>

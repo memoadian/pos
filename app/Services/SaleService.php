@@ -8,6 +8,7 @@ use App\Models\InventoryMovement;
 use App\Models\Product;
 use App\Models\Sale;
 use App\Models\SaleItem;
+use App\Models\PosOfflineDevice;
 use Exception;
 use Illuminate\Support\Facades\DB;
 
@@ -39,9 +40,26 @@ class SaleService
         bool $offline = false,
         ?string $soldAt = null,
         ?string $offlineRef = null,
-        ?array $payments = null
+        ?array $payments = null,
+        ?PosOfflineDevice $offlineDevice = null
     ): Sale {
-        return DB::transaction(function () use ($items, $cashRegister, $clientId, $paymentMethod, $idempotencyKey, $offline, $soldAt, $offlineRef, $payments) {
+        return DB::transaction(function () use ($items, $cashRegister, $clientId, $paymentMethod, $idempotencyKey, $offline, $soldAt, $offlineRef, $payments, $offlineDevice) {
+            // Serializa cobros y cierres; dos envíos simultáneos de la misma
+            // clave no vuelven a descontar inventario ni sumar la caja.
+            $cashRegister = CashRegister::whereKey($cashRegister->id)->lockForUpdate()->firstOrFail();
+            if ($idempotencyKey && $existing = Sale::where('idempotency_key', $idempotencyKey)->first()) {
+                if ((int) $existing->cash_register_id !== $cashRegister->id || (int) $existing->user_id !== auth()->id()) {
+                    throw new Exception('La clave de venta pertenece a otra caja o usuario.');
+                }
+
+                return $existing->load('items.product');
+            }
+            if ($cashRegister->status !== 'abierta') {
+                throw new Exception('La caja original está cerrada. Reábrela para recuperar esta venta; no se asignará a otra caja.');
+            }
+            if ($offlineDevice && $offlineDevice->fresh()->released_at !== null) {
+                throw new Exception('Esta terminal ya confirmó el cierre. Recarga el POS para volver a vender.');
+            }
             $subtotal = 0;
             $totalCost = 0;
             $saleItems = [];
@@ -219,7 +237,7 @@ class SaleService
             }
 
             return $sale->load('items.product');
-        });
+        }, 3);
     }
 
     /**

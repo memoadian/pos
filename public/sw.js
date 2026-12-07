@@ -1,13 +1,15 @@
-// Service Worker del POS. Objetivo unico: que la pantalla /pos y sus
+importScripts('/pos-offline-runtime.js');
+
+// Service Worker del POS: que la pantalla /pos y sus
 // assets (CSS/JS de Vite) sigan cargando si el navegador se recarga sin
-// internet. No cachea nada de datos (catalogo, ventas, etc): eso lo maneja
-// IndexedDB desde resources/js/pos/*, este archivo solo resuelve el
-// "shell" de la pagina.
+// internet. Los datos viven en IndexedDB; no se cachean respuestas de
+// ventas/catálogos. También vacía la cola con Background Sync cuando el
+// navegador permite esa API, usando el mismo runtime que la página.
 //
 // Sube la version del cache cuando cambie esta logica (no hace falta
 // tocarlo por cada build de Vite: los assets de /build/ tienen hash en el
 // nombre y se cachean en runtime, ver abajo).
-const CACHE_VERSION = 'pos-shell-v1';
+const CACHE_VERSION = 'pos-shell-v2';
 const SHELL_URL = '/pos';
 
 self.addEventListener('install', (event) => {
@@ -27,6 +29,19 @@ self.addEventListener('activate', (event) => {
             keys.filter((key) => key !== CACHE_VERSION).map((key) => caches.delete(key))
         )).then(() => self.clients.claim())
     );
+});
+
+self.addEventListener('sync', event => {
+    if (event.tag !== 'pos-outbox') return;
+    event.waitUntil((async () => {
+        const result = await PosOfflineRuntime.flush(async syncEvent => {
+            const clients = await self.clients.matchAll({ type: 'window' });
+            clients.forEach(client => client.postMessage({ type: 'pos-sync', event: syncEvent }));
+        });
+        // Un rechazo provoca los reintentos nativos del navegador para
+        // fallos transitorios; una sesión expirada espera login, sin evadirlo.
+        if (result.retry || result.busy) throw new Error('Hay ventas pendientes de confirmar.');
+    })());
 });
 
 function isBuildAsset(url) {
@@ -53,7 +68,7 @@ self.addEventListener('fetch', (event) => {
                 if (cached) return cached;
 
                 const response = await fetch(request);
-                if (response.ok) cache.put(request, response.clone());
+                if (response.ok) await cache.put(request, response.clone());
                 return response;
             })
         );
@@ -65,10 +80,14 @@ self.addEventListener('fetch', (event) => {
         // datos del layout, etc.); si no hay red, se sirve la ultima que
         // funciono.
         event.respondWith(
-            fetch(request)
-                .then((response) => {
-                    if (response.ok) {
-                        caches.open(CACHE_VERSION).then((cache) => cache.put(request, response.clone()));
+            fetch(request, { cache: 'no-store' })
+                .then(async (response) => {
+                    if (response.status >= 500) {
+                        return caches.match(request).then(cached => cached || response);
+                    }
+                    if (response.ok && !response.redirected) {
+                        const cache = await caches.open(CACHE_VERSION);
+                        await cache.put(request, response.clone());
                     }
                     return response;
                 })

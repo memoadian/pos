@@ -13,8 +13,8 @@
         @else<span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-slate-100 text-slate-700"><i class="bi bi-x-circle mr-1"></i>Inactivo</span>@endif
     </td>
     <td class="px-4 py-3"><div class="flex items-center justify-end gap-2">
-        @can('update', $type)<a href="{{ route('sale-types.edit', $type) }}" class="p-1.5 text-slate-600 hover:text-cyan-600 hover:bg-cyan-50 rounded transition-colors"><i class="bi bi-pencil"></i></a>@endcan
-        @can('delete', $type)<button onclick="confirmDelete({{ $type->id }})" class="p-1.5 text-slate-600 hover:text-red-600 hover:bg-red-50 rounded transition-colors"><i class="bi bi-trash"></i></button>@endcan
+        @can('update', $type)<a href="{{ route('sale-types.edit', $type) }}" aria-label="Editar {{ $type->name }}" class="inline-grid size-11 lg:size-8 place-items-center text-slate-600 hover:text-cyan-600 hover:bg-cyan-50 rounded transition-colors"><i class="bi bi-pencil" aria-hidden="true"></i></a>@endcan
+        @can('delete', $type)<button type="button" onclick="confirmDelete({{ $type->id }})" aria-label="Eliminar {{ $type->name }}" class="inline-grid size-11 lg:size-8 place-items-center text-slate-600 hover:text-red-600 hover:bg-red-50 rounded transition-colors"><i class="bi bi-trash" aria-hidden="true"></i></button>@endcan
     </div></td>
 </tr>
 @empty

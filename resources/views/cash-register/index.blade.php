@@ -282,18 +282,17 @@
     </div>
 
     {{-- Modal para Registrar Movimiento --}}
-    <div class="hidden fixed inset-0 bg-black/50 flex items-center justify-center z-50" id="movementModal">
-        <div class="bg-white rounded-lg shadow-lg max-w-md w-full mx-4">
+    <dialog class="app-dialog bg-white rounded-lg w-md" id="movementModal" aria-labelledby="cash-movement-title">
             <div class="px-6 py-4 border-b border-slate-200">
-                <h2 class="text-lg font-semibold text-slate-900">Registrar Movimiento</h2>
+                <h2 id="cash-movement-title" class="text-lg font-semibold text-slate-900">Registrar Movimiento</h2>
             </div>
 
             <form class="space-y-4 p-6" id="movementForm">
                 @csrf
                 {{-- El banner de la pagina queda detras del overlay: los errores del alta van aqui --}}
-                <div class="hidden" id="movementFormError"></div>
+                <div class="hidden" role="alert" id="movementFormError"></div>
                 <div>
-                    <label class="block text-sm font-medium text-slate-700 mb-2">Tipo</label>
+                    <label for="type" class="block text-sm font-medium text-slate-700 mb-2">Tipo</label>
                     <select
                         class="w-full px-4 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-cyan-500 focus:border-cyan-500 outline-none"
                         id="type" name="type" required>
@@ -304,7 +303,7 @@
                 </div>
 
                 <div>
-                    <label class="block text-sm font-medium text-slate-700 mb-2">Monto</label>
+                    <label for="amount" class="block text-sm font-medium text-slate-700 mb-2">Monto</label>
                     <input
                         class="w-full px-4 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-cyan-500 focus:border-cyan-500 outline-none"
                         id="amount" type="number" name="amount" step="0.01" min="0.01" required
@@ -312,7 +311,7 @@
                 </div>
 
                 <div>
-                    <label class="block text-sm font-medium text-slate-700 mb-2">Razón</label>
+                    <label for="reason" class="block text-sm font-medium text-slate-700 mb-2">Razón</label>
                     <input
                         class="w-full px-4 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-cyan-500 focus:border-cyan-500 outline-none"
                         id="reason" type="text" name="reason" required maxlength="255"
@@ -320,7 +319,7 @@
                 </div>
 
                 <div>
-                    <label class="block text-sm font-medium text-slate-700 mb-2">Notas (Opcional)</label>
+                    <label for="notes" class="block text-sm font-medium text-slate-700 mb-2">Notas (opcional)</label>
                     <textarea
                         class="w-full px-4 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-cyan-500 focus:border-cyan-500 outline-none"
                         id="notes" name="notes" maxlength="500" rows="2" placeholder="Notas adicionales..."></textarea>
@@ -339,22 +338,20 @@
                     </button>
                 </div>
             </form>
-        </div>
-    </div>
+    </dialog>
 
     {{-- Modal para Registrar Gasto --}}
-    <div class="hidden fixed inset-0 bg-black/50 flex items-center justify-center z-50" id="expenseModal">
-        <div class="bg-white rounded-lg shadow-lg max-w-md w-full mx-4">
+    <dialog class="app-dialog bg-white rounded-lg w-md" id="expenseModal" aria-labelledby="expense-title">
             <div class="px-6 py-4 border-b border-slate-200">
-                <h2 class="text-lg font-semibold text-slate-900">Registrar Gasto</h2>
+                <h2 id="expense-title" class="text-lg font-semibold text-slate-900">Registrar Gasto</h2>
                 <p class="text-sm text-slate-500 mt-0.5">Sale del efectivo de esta caja.</p>
             </div>
 
             <form class="space-y-4 p-6" id="expenseForm">
                 @csrf
-                <div class="hidden" id="expenseFormError"></div>
+                <div class="hidden" role="alert" id="expenseFormError"></div>
                 <div>
-                    <label class="block text-sm font-medium text-slate-700 mb-2">Categoría</label>
+                    <label for="expenseCategory" class="block text-sm font-medium text-slate-700 mb-2">Categoría</label>
                     <select
                         class="w-full px-4 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-cyan-500 focus:border-cyan-500 outline-none"
                         id="expenseCategory" name="category" required>
@@ -366,14 +363,14 @@
                 </div>
 
                 <div>
-                    <label class="block text-sm font-medium text-slate-700 mb-2">Monto</label>
+                    <label for="expenseAmount" class="block text-sm font-medium text-slate-700 mb-2">Monto</label>
                     <input
                         class="w-full px-4 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-cyan-500 focus:border-cyan-500 outline-none"
                         id="expenseAmount" type="number" name="amount" step="0.01" min="0.01" required placeholder="0.00">
                 </div>
 
                 <div>
-                    <label class="block text-sm font-medium text-slate-700 mb-2">Descripción</label>
+                    <label for="expenseDescription" class="block text-sm font-medium text-slate-700 mb-2">Descripción</label>
                     <input
                         class="w-full px-4 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-cyan-500 focus:border-cyan-500 outline-none"
                         id="expenseDescription" type="text" name="description" required minlength="2" maxlength="255"
@@ -393,19 +390,16 @@
                     </button>
                 </div>
             </form>
-        </div>
-    </div>
+    </dialog>
 
     <script>
         function openMovementModal() {
             clearMovementFormError();
-            document.getElementById('movementModal').classList.remove('hidden');
+            document.getElementById('movementModal').showModal();
         }
 
         function closeMovementModal() {
-            document.getElementById('movementModal').classList.add('hidden');
-            document.getElementById('movementForm').reset();
-            clearMovementFormError();
+            document.getElementById('movementModal').close();
         }
 
         document.getElementById('movementForm').addEventListener('submit', async function(e) {
@@ -570,30 +564,14 @@
             slot.classList.add('hidden');
         }
 
-        // Cerrar modal al presionar ESC (si hay una confirmacion encima, ese Escape es suyo)
-        document.addEventListener('keydown', function(e) {
-            if (e.key === 'Escape' && ! ConfirmModal.isOpen()) {
-                closeMovementModal();
-            }
-        });
-
-        // Cerrar modal al hacer click afuera
-        document.getElementById('movementModal')?.addEventListener('click', function(e) {
-            if (e.target === this) {
-                closeMovementModal();
-            }
-        });
-
         // ---- Gastos ----
         function openExpenseModal() {
             clearExpenseFormError();
-            document.getElementById('expenseModal').classList.remove('hidden');
+            document.getElementById('expenseModal').showModal();
         }
 
         function closeExpenseModal() {
-            document.getElementById('expenseModal').classList.add('hidden');
-            document.getElementById('expenseForm').reset();
-            clearExpenseFormError();
+            document.getElementById('expenseModal').close();
         }
 
         function showExpenseFormError(message) {
@@ -646,16 +624,11 @@
             }
         });
 
-        document.addEventListener('keydown', function(e) {
-            if (e.key === 'Escape' && ! ConfirmModal.isOpen()) {
-                closeExpenseModal();
-            }
-        });
-
-        document.getElementById('expenseModal')?.addEventListener('click', function(e) {
-            if (e.target === this) {
-                closeExpenseModal();
-            }
+        document.querySelectorAll('#movementModal, #expenseModal').forEach(dialog => {
+            dialog.addEventListener('click', event => {
+                if (event.target === dialog) dialog.close();
+            });
+            dialog.addEventListener('close', () => dialog.querySelector('form').reset());
         });
     </script>
 @endsection

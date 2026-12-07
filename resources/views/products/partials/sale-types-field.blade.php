@@ -23,9 +23,9 @@
     }
     $checkedIds = collect($checkedIds)->map(fn ($id) => (int) $id)->all();
 @endphp
-<div data-sale-types-field>
-    <label class="block text-sm font-medium text-slate-700 mb-2">Tipos de Venta <span class="text-red-500">*</span></label>
-    <p class="text-xs text-slate-500 mb-3">Marca todas las formas en que se vende este producto. La marcada como <strong>Principal</strong> define la unidad del inventario y usa los precios de arriba; cada tipo adicional lleva sus propios precios.</p>
+<fieldset data-sale-types-field aria-describedby="sale-types-help">
+    <legend class="text-sm font-medium text-slate-700 mb-2">Tipos de venta <span class="text-red-500">*</span></legend>
+    <p id="sale-types-help" class="text-xs text-slate-500 mb-3">Marca todas las formas en que se vende este producto. La marcada como <strong>Principal</strong> define la unidad del inventario; cada tipo adicional lleva sus propios precios.</p>
     @error('sale_type_ids')<p class="mb-2 text-sm text-red-600">{{ $message }}</p>@enderror
     @error('default_sale_type_id')<p class="mb-2 text-sm text-red-600">{{ $message }}</p>@enderror
     <div class="space-y-2">
@@ -51,28 +51,45 @@
                 </label>
                 <label class="flex items-center gap-2 cursor-pointer">
                     <input type="radio" name="default_sale_type_id" value="{{ $st->id }}" data-sale-type-default="{{ $st->id }}" data-base-unit="{{ $st->base_unit }}" data-name="{{ $st->name }}" {{ $isDefault ? 'checked' : '' }} class="w-4 h-4 text-cyan-600 border-slate-300 focus:ring-2 focus:ring-cyan-500 transition">
-                    <span class="text-xs text-slate-500">Principal</span>
+                    <span class="text-xs text-slate-500">Principal<span class="sr-only">: {{ $st->name }}</span></span>
                 </label>
             </div>
             <div data-sale-type-panel="{{ $st->id }}" class="{{ $isChecked && ! $isDefault ? '' : 'hidden' }} border-t border-slate-200 bg-slate-50 px-4 py-4 space-y-4">
                 <div>
-                    <label class="block text-xs font-medium text-slate-600 mb-1.5">Equivalencia <span class="text-red-500">*</span></label>
+                    <label for="equivalence-{{ $st->id }}" class="block text-xs font-medium text-slate-600 mb-1.5">Equivalencia<span class="sr-only"> de {{ $st->name }}</span> <span class="text-red-500">*</span></label>
                     <div class="flex items-center gap-2 flex-wrap text-sm text-slate-600">
                         <span>1 {{ $st->base_unit }} =</span>
-                        <input type="number" name="sale_types[{{ $st->id }}][conversion_factor]" value="{{ old("sale_types.{$st->id}.conversion_factor", $extra?->conversion_factor ?? 1) }}" step="0.0001" min="0.0001" onfocus="this.select()" class="w-28 px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-cyan-500 focus:border-cyan-500 outline-none transition">
+                        <input id="equivalence-{{ $st->id }}" type="number" name="sale_types[{{ $st->id }}][conversion_factor]" value="{{ old("sale_types.{$st->id}.conversion_factor", $extra?->conversion_factor ?? 1) }}" step="0.0001" min="0.0001" onfocus="this.select()" class="w-28 px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-cyan-500 focus:border-cyan-500 outline-none transition">
                         <span data-base-unit-label>{{ $product->unit_base ?? 'unidad base' }}</span>
                         <span class="text-xs text-slate-400">(lo que se descuenta del inventario)</span>
                     </div>
                     @error("sale_types.{$st->id}.conversion_factor")<p class="mt-1 text-sm text-red-600">{{ $message }}</p>@enderror
                 </div>
                 <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
-                    <div><label class="block text-xs font-medium text-slate-600 mb-1.5">Menudeo <span class="text-red-500">*</span></label><input type="number" name="sale_types[{{ $st->id }}][price_retail]" value="{{ old("sale_types.{$st->id}.price_retail", $extra?->price_retail ?? '0.00') }}" step="0.01" min="0" onfocus="this.select()" class="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-cyan-500 focus:border-cyan-500 outline-none transition">@error("sale_types.{$st->id}.price_retail")<p class="mt-1 text-sm text-red-600">{{ $message }}</p>@enderror</div>
-                    <div><label class="block text-xs font-medium text-slate-600 mb-1.5">Mayoreo <span class="text-red-500">*</span></label><input type="number" name="sale_types[{{ $st->id }}][price_wholesale]" value="{{ old("sale_types.{$st->id}.price_wholesale", $extra?->price_wholesale ?? '0.00') }}" step="0.01" min="0" onfocus="this.select()" class="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-cyan-500 focus:border-cyan-500 outline-none transition">@error("sale_types.{$st->id}.price_wholesale")<p class="mt-1 text-sm text-red-600">{{ $message }}</p>@enderror</div>
-                    <div><label class="block text-xs font-medium text-slate-600 mb-1.5">Super Mayoreo <span class="text-red-500">*</span></label><input type="number" name="sale_types[{{ $st->id }}][price_super_wholesale]" value="{{ old("sale_types.{$st->id}.price_super_wholesale", $extra?->price_super_wholesale ?? '0.00') }}" step="0.01" min="0" onfocus="this.select()" class="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-cyan-500 focus:border-cyan-500 outline-none transition">@error("sale_types.{$st->id}.price_super_wholesale")<p class="mt-1 text-sm text-red-600">{{ $message }}</p>@enderror</div>
+                    @foreach(['price_retail' => 'Menudeo', 'price_wholesale' => 'Mayoreo', 'price_super_wholesale' => 'Súper mayoreo'] as $field => $label)
+                    @php($fieldId = "sale-type-{$st->id}-{$field}")
+                    <div>
+                        <label for="{{ $fieldId }}" class="block text-xs font-medium text-slate-600 mb-1.5">{{ $label }}<span class="sr-only"> · {{ $st->name }}</span> <span class="text-red-500">*</span></label>
+                        <input id="{{ $fieldId }}" type="number" name="sale_types[{{ $st->id }}][{{ $field }}]" value="{{ old("sale_types.{$st->id}.{$field}", $extra?->{$field} ?? '0.00') }}"
+                               step="0.01" min="0" onfocus="this.select()"
+                               @error("sale_types.{$st->id}.{$field}") aria-invalid="true" aria-describedby="{{ $fieldId }}-error" @enderror
+                               class="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-cyan-600 outline-none">
+                        @error("sale_types.{$st->id}.{$field}")<p id="{{ $fieldId }}-error" class="mt-1 text-sm text-red-600">{{ $message }}</p>@enderror
+                    </div>
+                    @endforeach
                 </div>
                 <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    <div><label class="block text-xs font-medium text-slate-600 mb-1.5">Cantidad mín. Mayoreo <span class="text-slate-400 font-normal">(opcional)</span></label><input type="number" name="sale_types[{{ $st->id }}][min_wholesale_qty]" value="{{ old("sale_types.{$st->id}.min_wholesale_qty", $extra?->min_wholesale_qty) }}" step="1" min="1" placeholder="Hereda la del producto" class="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-cyan-500 focus:border-cyan-500 outline-none transition">@error("sale_types.{$st->id}.min_wholesale_qty")<p class="mt-1 text-sm text-red-600">{{ $message }}</p>@enderror</div>
-                    <div><label class="block text-xs font-medium text-slate-600 mb-1.5">Cantidad mín. Super Mayoreo <span class="text-slate-400 font-normal">(opcional)</span></label><input type="number" name="sale_types[{{ $st->id }}][min_super_wholesale_qty]" value="{{ old("sale_types.{$st->id}.min_super_wholesale_qty", $extra?->min_super_wholesale_qty) }}" step="1" min="1" placeholder="Hereda la del producto" class="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-cyan-500 focus:border-cyan-500 outline-none transition">@error("sale_types.{$st->id}.min_super_wholesale_qty")<p class="mt-1 text-sm text-red-600">{{ $message }}</p>@enderror</div>
+                    @foreach(['min_wholesale_qty' => 'Cantidad mín. mayoreo', 'min_super_wholesale_qty' => 'Cantidad mín. súper mayoreo'] as $field => $label)
+                    @php($fieldId = "sale-type-{$st->id}-{$field}")
+                    <div>
+                        <label for="{{ $fieldId }}" class="block text-xs font-medium text-slate-600 mb-1.5">{{ $label }}<span class="sr-only"> · {{ $st->name }}</span> <span class="text-slate-500 font-normal">(opcional)</span></label>
+                        <input id="{{ $fieldId }}" type="number" name="sale_types[{{ $st->id }}][{{ $field }}]" value="{{ old("sale_types.{$st->id}.{$field}", $extra?->{$field}) }}"
+                               step="1" min="1" placeholder="Hereda la del producto"
+                               @error("sale_types.{$st->id}.{$field}") aria-invalid="true" aria-describedby="{{ $fieldId }}-error" @enderror
+                               class="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-cyan-600 outline-none">
+                        @error("sale_types.{$st->id}.{$field}")<p id="{{ $fieldId }}-error" class="mt-1 text-sm text-red-600">{{ $message }}</p>@enderror
+                    </div>
+                    @endforeach
                 </div>
                 @if($hasErrors)<p class="text-xs text-red-600">Revisa los datos de este tipo de venta</p>@endif
             </div>
@@ -82,7 +99,7 @@
     @if($editing)
     <p class="mt-3 text-xs text-amber-600 hidden" data-default-warning><i class="bi bi-exclamation-triangle mr-1"></i>Cambiar el tipo principal reinterpreta el stock existente, que está guardado en la unidad del tipo principal anterior.</p>
     @endif
-</div>
+</fieldset>
 <script>
 (function () {
     const field = document.currentScript.previousElementSibling;

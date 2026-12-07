@@ -11,6 +11,7 @@ use App\Models\Sale;
 use App\Models\SaleType;
 use App\Models\User;
 use App\Services\SaleService;
+use App\Services\PosOfflineService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Spatie\Permission\Models\Role;
 use Tests\TestCase;
@@ -37,6 +38,8 @@ class PosOfflineCheckoutTest extends TestCase
 
     private CashRegister $cashRegister;
 
+    private array $context;
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -62,6 +65,7 @@ class PosOfflineCheckoutTest extends TestCase
         ]);
 
         $this->actingAs($this->cashier);
+        $this->context = app(PosOfflineService::class)->enroll($this->cashRegister, '11111111-1111-4111-8111-111111111111');
     }
 
     private function createProduct(string $name = 'Producto offline'): Product
@@ -95,6 +99,7 @@ class PosOfflineCheckoutTest extends TestCase
             'payment_method' => 'efectivo',
             'idempotency_key' => 'test-offline-key-1',
             'offline' => true,
+            'context' => $this->context,
             'sold_at' => '2026-09-20 10:00:00',
             'offline_ref' => 'OFF-TEST0001',
         ]);
@@ -127,6 +132,7 @@ class PosOfflineCheckoutTest extends TestCase
             'payment_method' => 'efectivo',
             'idempotency_key' => 'test-offline-key-2',
             'offline' => true,
+            'context' => $this->context,
             'offline_ref' => 'OFF-TEST0002',
         ]);
 
@@ -229,6 +235,7 @@ class PosOfflineCheckoutTest extends TestCase
             ],
             'idempotency_key' => 'mixed-offline-test',
             'offline' => true,
+            'context' => $this->context,
             'offline_ref' => 'OFF-MIXED',
         ];
         $id = $this->postJson(route('pos.checkout'), $payload)->assertOk()->json('sale.id');
@@ -259,5 +266,108 @@ class PosOfflineCheckoutTest extends TestCase
         $this->assertSame(0, Sale::count());
         $this->assertEquals(10, Inventory::where('product_id', $product->id)->value('stock_quantity'));
         $this->assertEquals(0, $this->cashRegister->fresh()->total_sales);
+    }
+
+    private function offlinePayload(Product $product): array
+    {
+        return [
+            'items' => [['product_id' => $product->id, 'quantity' => 1, 'unit_price' => 10]],
+            'payment_method' => 'efectivo',
+            'idempotency_key' => 'durable-context-test',
+            'offline' => true,
+            'context' => $this->context,
+            'offline_ref' => 'OFF-CONTEXT',
+        ];
+    }
+
+    public function test_sincroniza_en_la_caja_original_aunque_cambie_la_sucursal_activa(): void
+    {
+        $product = $this->createProduct();
+        $other = Branch::create(['name' => 'Norte', 'is_active' => true]);
+        $this->cashier->update(['current_branch_id' => $other->id]);
+        $this->postJson(route('pos.checkout'), $this->offlinePayload($product))
+            ->assertOk()->assertJsonPath('success', true);
+        $sale = Sale::firstOrFail();
+        $this->assertSame($this->branch->id, $sale->branch_id);
+        $this->assertSame($this->cashRegister->id, $sale->cash_register_id);
+        $this->assertSame($this->cashier->id, $sale->user_id);
+    }
+
+    public function test_no_adopta_cola_ajena_ni_contextos_manipulados_o_ausentes(): void
+    {
+        $payload = $this->offlinePayload($this->createProduct());
+        $other = User::factory()->create(['username' => 'other_offline_admin', 'current_branch_id' => $this->branch->id]);
+        $other->assignRole('Admin');
+        $this->actingAs($other)->postJson(route('pos.checkout'), $payload)->assertForbidden();
+        $this->actingAs($this->cashier);
+        $modified = $payload;
+        $modified['context']['cash_register_id'] = 999;
+        $this->postJson(route('pos.checkout'), $modified)->assertForbidden();
+        unset($payload['context']);
+        $this->postJson(route('pos.checkout'), $payload)->assertStatus(409);
+        $this->assertSame(0, Sale::count());
+    }
+
+    public function test_caja_original_cerrada_no_reasigna_la_venta_a_una_nueva(): void
+    {
+        $payload = $this->offlinePayload($this->createProduct());
+        $this->cashRegister->update(['status' => 'cerrada', 'closed_at' => now()]);
+        CashRegister::create([
+            'branch_id' => $this->branch->id, 'user_id' => $this->cashier->id,
+            'status' => 'abierta', 'opened_at' => now(), 'opening_amount' => 0,
+        ]);
+        $this->postJson(route('pos.checkout'), $payload)->assertStatus(422)->assertJsonPath('success', false);
+        $this->assertSame(0, Sale::count());
+    }
+
+    public function test_reintento_confirmado_funciona_con_caja_cerrada_y_producto_ya_inactivo(): void
+    {
+        $product = $this->createProduct();
+        $payload = $this->offlinePayload($product);
+        $id = $this->postJson(route('pos.checkout'), $payload)->assertOk()->json('sale.id');
+        $this->cashRegister->update(['status' => 'cerrada', 'closed_at' => now()]);
+        $product->update(['is_active' => false]);
+        $this->postJson(route('pos.checkout'), $payload)->assertOk()->assertJsonPath('sale.id', $id);
+        $this->assertSame(1, Sale::count());
+        $this->assertEquals(10, $this->cashRegister->fresh()->cash_sales);
+    }
+
+    public function test_servidor_bloquea_cierre_hasta_que_todas_las_terminales_concilien(): void
+    {
+        $secondTerminal = '22222222-2222-4222-8222-222222222222';
+        app(PosOfflineService::class)->enroll($this->cashRegister, $secondTerminal);
+        $this->post(route('cash-register.store-close'), ['closing_amount' => 100])
+            ->assertSessionHas('error');
+        $this->assertSame('abierta', $this->cashRegister->fresh()->status);
+        $this->postJson(route('cash-register.offline-clearance'), [
+            'cash_register_id' => $this->cashRegister->id, 'terminal_id' => $this->context['terminal_id'],
+            'pending_count' => 1,
+        ])->assertStatus(422);
+        foreach ([$this->context['terminal_id'], $secondTerminal] as $terminal) {
+            $this->postJson(route('cash-register.offline-clearance'), [
+                'cash_register_id' => $this->cashRegister->id, 'terminal_id' => $terminal, 'pending_count' => 0,
+            ])->assertOk();
+        }
+        $this->post(route('cash-register.store-close'), ['closing_amount' => 100])->assertSessionHas('success');
+        $this->assertSame('cerrada', $this->cashRegister->fresh()->status);
+    }
+
+    public function test_terminal_conciliada_no_acepta_nuevos_cobros_sin_activar_de_nuevo(): void
+    {
+        app(PosOfflineService::class)->release($this->cashRegister, $this->context['terminal_id']);
+        $this->postJson(route('pos.checkout'), $this->offlinePayload($this->createProduct()))
+            ->assertStatus(422)->assertJsonPath('success', false);
+        $this->assertSame(0, Sale::count());
+    }
+
+    public function test_servicio_es_idempotente_incluso_si_el_controlador_no_detecta_el_reintento(): void
+    {
+        $payload = $this->offlinePayload($this->createProduct());
+        $service = app(SaleService::class);
+        $first = $service->processSale($payload['items'], $this->cashRegister, idempotencyKey: 'service-retry', offline: true);
+        $second = $service->processSale($payload['items'], $this->cashRegister, idempotencyKey: 'service-retry', offline: true);
+        $this->assertSame($first->id, $second->id);
+        $this->assertSame(1, Sale::count());
+        $this->assertEquals(10, $this->cashRegister->fresh()->cash_sales);
     }
 }

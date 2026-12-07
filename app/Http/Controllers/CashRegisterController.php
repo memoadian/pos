@@ -145,6 +145,20 @@ class CashRegisterController extends Controller
     /**
      * Procesar cierre de caja
      */
+    public function prepareOfflineClose(Request $request)
+    {
+        $validated = $request->validate([
+            'cash_register_id' => 'required|integer',
+            'terminal_id' => 'required|uuid',
+            'pending_count' => 'required|integer|in:0',
+        ]);
+        $register = CashRegister::whereKey($validated['cash_register_id'])
+            ->where('user_id', $request->user()->id)->where('status', 'abierta')->firstOrFail();
+        app(\App\Services\PosOfflineService::class)->release($register, $validated['terminal_id']);
+
+        return response()->json(['success' => true]);
+    }
+
     public function storeClose(CloseCashRegisterRequest $request)
     {
         $user = auth()->user();

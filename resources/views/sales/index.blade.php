@@ -27,9 +27,9 @@
                     class="px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-cyan-500 focus:border-cyan-500 outline-none">
             </div>
             @if($branches->count() > 1)
-            <div>
+            <div class="min-w-0">
                 <label for="branchFilter" class="block text-xs font-medium text-slate-600 mb-1">Sucursal</label>
-                <select id="branchFilter" class="px-3 py-2 text-sm border border-slate-300 rounded-lg">
+                <select id="branchFilter" class="max-w-full px-3 py-2 text-sm border border-slate-300 rounded-lg">
                     <option value="">Todas mis sucursales</option>
                     @foreach($branches as $branch)
                         <option value="{{ $branch->id }}" @selected((string) $branchId === (string) $branch->id)>{{ $branch->name }}</option>
@@ -53,25 +53,26 @@
         </div>
     </div>
 
-    <div class="bg-white rounded-lg border border-slate-200 overflow-hidden">
+    @include('components.filter-feedback')
+    <div id="salesResults" class="bg-white rounded-lg border border-slate-200 overflow-hidden">
         <p id="paymentUpdateStatus" class="px-4 pt-3 text-sm text-emerald-700" role="status" aria-live="polite" hidden></p>
         <div id="salesSummary">{!! $summary !!}</div>
         <div class="overflow-x-auto">
-            <table class="w-full">
-                <thead class="bg-slate-50 border-b border-slate-200">
-                    <tr>
-                        <th class="px-4 py-3 text-left text-xs font-medium text-slate-600 uppercase">#</th>
-                        <th class="px-4 py-3 text-left text-xs font-medium text-slate-600 uppercase">Fecha</th>
-                        <th class="px-4 py-3 text-left text-xs font-medium text-slate-600 uppercase">Sucursal</th>
-                        <th class="px-4 py-3 text-left text-xs font-medium text-slate-600 uppercase">Cajero</th>
-                        <th class="px-4 py-3 text-left text-xs font-medium text-slate-600 uppercase">Cliente</th>
-                        <th class="px-4 py-3 text-left text-xs font-medium text-slate-600 uppercase">Pago</th>
-                        <th class="px-4 py-3 text-right text-xs font-medium text-slate-600 uppercase">Total</th>
-                        <th class="px-4 py-3 text-left text-xs font-medium text-slate-600 uppercase">Estado</th>
-                        <th class="px-4 py-3 text-right text-xs font-medium text-slate-600 uppercase">Acciones</th>
+            <table role="table" aria-label="Ventas registradas" class="max-xl:block w-full">
+                <thead role="rowgroup" class="max-xl:sr-only bg-slate-50 border-b border-slate-200">
+                    <tr role="row">
+                        <th role="columnheader" scope="col" class="px-4 py-3 text-left text-xs font-medium text-slate-600 uppercase">#</th>
+                        <th role="columnheader" scope="col" class="px-4 py-3 text-left text-xs font-medium text-slate-600 uppercase">Fecha</th>
+                        <th role="columnheader" scope="col" class="px-4 py-3 text-left text-xs font-medium text-slate-600 uppercase">Sucursal</th>
+                        <th role="columnheader" scope="col" class="px-4 py-3 text-left text-xs font-medium text-slate-600 uppercase">Cajero</th>
+                        <th role="columnheader" scope="col" class="px-4 py-3 text-left text-xs font-medium text-slate-600 uppercase">Cliente</th>
+                        <th role="columnheader" scope="col" class="px-4 py-3 text-left text-xs font-medium text-slate-600 uppercase">Pago</th>
+                        <th role="columnheader" scope="col" class="px-4 py-3 text-right text-xs font-medium text-slate-600 uppercase">Total</th>
+                        <th role="columnheader" scope="col" class="px-4 py-3 text-left text-xs font-medium text-slate-600 uppercase">Estado</th>
+                        <th role="columnheader" scope="col" class="px-4 py-3 text-right text-xs font-medium text-slate-600 uppercase">Acciones</th>
                     </tr>
                 </thead>
-                <tbody id="salesTable" class="divide-y divide-slate-200">
+                <tbody id="salesTable" role="rowgroup" class="max-xl:block divide-y divide-slate-200">
                     @include('sales.partials.table-rows')
                 </tbody>
             </table>
@@ -90,8 +91,9 @@ const filters = {
     search: document.getElementById('searchInput'),
 };
 let debounce;
+const loadSalesResults = createTableFilter(document.getElementById('salesResults'), filter);
 const currencySymbol = @json(setting('currency_symbol', '$'));
-const paymentLabels = { efectivo: 'Efectivo', tarjeta: 'Tarjeta', transferencia: 'Transferencia', mixto: 'Mixto' };
+const paymentLabels = { efectivo: 'Efectivo', tarjeta: 'Tarjeta', transferencia: 'Transferencia', mixto: 'Combinado' };
 
 function updateInlinePayment(form) {
     const mixed = form.querySelector('[data-method]').value === 'mixto';
@@ -189,6 +191,7 @@ filters.search.addEventListener('input', () => { clearTimeout(debounce); debounc
 ['start', 'end', 'branch', 'status'].forEach(k => filters[k]?.addEventListener('change', filter));
 
 function filter() {
+    clearTimeout(debounce);
     const url = new URL('{{ route("sales.index") }}');
     if (filters.start.value) url.searchParams.append('start_date', filters.start.value);
     if (filters.end.value) url.searchParams.append('end_date', filters.end.value);
@@ -196,15 +199,11 @@ function filter() {
     if (filters.status.value) url.searchParams.append('status', filters.status.value);
     if (filters.search.value) url.searchParams.append('search', filters.search.value);
 
-    fetch(url, { headers: { 'X-Requested-With': 'XMLHttpRequest' } })
-        .then(r => r.json())
-        .then(data => {
-            document.getElementById('salesTable').innerHTML = data.rows;
-            document.getElementById('salesPagination').innerHTML = data.pagination;
-            document.getElementById('salesSummary').innerHTML = data.summary;
-            history.replaceState(null, '', url.search || location.pathname);
-        })
-        .catch(e => console.error('Error:', e));
+    return loadSalesResults(url, (data) => {
+        document.getElementById('salesTable').innerHTML = data.rows;
+        document.getElementById('salesPagination').innerHTML = data.pagination;
+        document.getElementById('salesSummary').innerHTML = data.summary;
+    });
 }
 </script>
 @endsection

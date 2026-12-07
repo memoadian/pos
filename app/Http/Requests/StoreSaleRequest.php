@@ -22,6 +22,9 @@ class StoreSaleRequest extends FormRequest
      */
     public function rules(): array
     {
+        if ($this->attributes->has('replayed_sale')) {
+            return ['idempotency_key' => 'required|string|max:64'];
+        }
         return [
             'items' => 'required|array|min:1',
             'items.*.product_id' => 'required|exists:products,id',
@@ -33,7 +36,7 @@ class StoreSaleRequest extends FormRequest
             'payments.*.method' => 'required|in:efectivo,tarjeta,transferencia|distinct',
             'payments.*.amount' => 'required|numeric|decimal:0,2|gt:0',
             'client_id' => 'nullable|exists:clients,id',
-            'idempotency_key' => 'nullable|string|max:64',
+            'idempotency_key' => $this->filled('context') ? 'required|string|max:64' : 'nullable|string|max:64',
             // Ventas del POS offline (ver resources/js/pos/sync.js): se
             // cobraron sin conexion y llegan aqui ya reintentadas, con la
             // hora real del cobro y el folio provisional impreso en el
@@ -51,6 +54,9 @@ class StoreSaleRequest extends FormRequest
     public function withValidator($validator): void
     {
         $validator->after(function ($validator) {
+            if ($this->attributes->has('replayed_sale') || $validator->errors()->isNotEmpty()) {
+                return;
+            }
             if (! $this->has('items')) {
                 return;
             }
@@ -62,7 +68,7 @@ class StoreSaleRequest extends FormRequest
                 return;
             }
 
-            $branchId = app(BranchContextService::class)->currentId();
+            $branchId = $this->get('current_cash_register')?->branch_id ?? app(BranchContextService::class)->currentId();
 
             // El stock vive en la unidad base, asi que la cantidad de cada
             // partida se convierte con el factor de su tipo de venta; varias

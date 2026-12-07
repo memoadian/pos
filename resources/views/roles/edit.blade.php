@@ -9,7 +9,7 @@
 
     <!-- Header -->
     <div class="flex items-center gap-3">
-        <a href="{{ route('roles.index') }}"
+        <a href="{{ route('roles.index') }}" aria-label="Volver a Roles"
            class="p-2 hover:bg-slate-100 rounded-lg transition-colors">
             <i class="bi bi-arrow-left text-slate-600"></i>
         </a>
@@ -78,7 +78,7 @@
                 @foreach($permissionsByGroup as $group => $groupPermissions)
                 <div class="border border-slate-200 rounded-lg p-4">
                     <div class="flex items-center justify-between mb-3">
-                        <h3 class="text-sm font-semibold text-slate-900">{{ $group }}</h3>
+                        <h2 class="text-sm font-semibold text-slate-900">{{ $group }}</h2>
                         <button type="button"
                                 onclick="toggleGroup('group-{{ preg_replace('/\s+/', '-', $group) }}')"
                                 class="text-xs text-cyan-600 hover:text-cyan-700 font-medium">

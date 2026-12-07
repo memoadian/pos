@@ -73,9 +73,10 @@
                @if(!isset($user)) required @endif
                class="w-full px-4 py-2.5 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-cyan-500 focus:border-cyan-500 outline-none transition @error('password') border-red-400 @enderror">
         <button type="button"
-                onclick="togglePassword('password')"
-                class="absolute inset-y-0 right-0 pr-3 flex items-center text-slate-400 hover:text-slate-600">
-            <i class="bi bi-eye" id="password-icon"></i>
+                aria-controls="password" aria-label="Mostrar contraseña"
+                onclick="togglePassword(this)"
+                class="absolute inset-y-0 right-0 w-11 flex items-center justify-center text-slate-500 hover:text-slate-700">
+            <i class="bi bi-eye" aria-hidden="true"></i>
         </button>
     </div>
     <p class="mt-1 text-xs text-slate-500">Mínimo 8 caracteres</p>
@@ -104,9 +105,10 @@
                @if(!isset($user)) required @endif
                class="w-full px-4 py-2.5 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-cyan-500 focus:border-cyan-500 outline-none transition">
         <button type="button"
-                onclick="togglePassword('password_confirmation')"
-                class="absolute inset-y-0 right-0 pr-3 flex items-center text-slate-400 hover:text-slate-600">
-            <i class="bi bi-eye" id="password_confirmation-icon"></i>
+                aria-controls="password_confirmation" aria-label="Mostrar confirmación de contraseña"
+                onclick="togglePassword(this)"
+                class="absolute inset-y-0 right-0 w-11 flex items-center justify-center text-slate-500 hover:text-slate-700">
+            <i class="bi bi-eye" aria-hidden="true"></i>
         </button>
     </div>
 </div>
@@ -230,19 +232,15 @@ function toggleManagedBranches() {
 }
 document.addEventListener('DOMContentLoaded', toggleManagedBranches);
 
-function togglePassword(fieldId) {
+function togglePassword(button) {
+    const fieldId = button.getAttribute('aria-controls');
     const field = document.getElementById(fieldId);
-    const icon = document.getElementById(fieldId + '-icon');
-
-    if (field.type === 'password') {
-        field.type = 'text';
-        icon.classList.remove('bi-eye');
-        icon.classList.add('bi-eye-slash');
-    } else {
-        field.type = 'password';
-        icon.classList.remove('bi-eye-slash');
-        icon.classList.add('bi-eye');
-    }
+    const reveal = field.type === 'password';
+    field.type = reveal ? 'text' : 'password';
+    const label = fieldId === 'password' ? 'contraseña' : 'confirmación de contraseña';
+    button.setAttribute('aria-label', `${reveal ? 'Mostrar' : 'Ocultar'} ${label}`);
+    button.querySelector('i').classList.toggle('bi-eye', !reveal);
+    button.querySelector('i').classList.toggle('bi-eye-slash', reveal);
 }
 </script>
 @endpush

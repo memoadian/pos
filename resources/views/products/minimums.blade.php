@@ -4,7 +4,7 @@
 <div class="space-y-6">
     @include('components.alerts')
     <div class="flex items-center gap-3">
-        <a href="{{ route('products.index') }}" class="p-2 hover:bg-slate-100 rounded-lg transition-colors"><i class="bi bi-arrow-left text-slate-600"></i></a>
+        <a href="{{ route('products.index') }}" aria-label="Volver a Productos" class="p-2 hover:bg-slate-100 rounded-lg transition-colors"><i class="bi bi-arrow-left text-slate-600" aria-hidden="true"></i></a>
         <div>
             <h1 class="text-xl font-semibold text-slate-900">Mínimos de Mayoreo / Súper Mayoreo</h1>
             <p class="text-sm text-slate-500 mt-1">Edita, producto por producto, la cantidad mínima de piezas para activar cada nivel de precio.</p>
@@ -13,8 +13,8 @@
 
     <div class="bg-white rounded-lg border border-slate-200 p-4">
         <div class="flex flex-col md:flex-row gap-3">
-            <div class="flex-1"><div class="relative"><span class="absolute inset-y-0 left-0 pl-3 flex items-center text-slate-400"><i class="bi bi-search"></i></span><input type="text" id="searchInput" value="{{ request('search') }}" placeholder="Buscar por nombre o código..." class="w-full pl-10 pr-4 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-cyan-500 focus:border-cyan-500 outline-none transition"></div></div>
-            <select id="departmentFilter" class="w-full md:w-48 px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-cyan-500 focus:border-cyan-500 outline-none transition"><option value="">Todos los departamentos</option>@foreach($departments as $dept)<option value="{{ $dept->id }}" @selected((int) request('department') === $dept->id)>{{ $dept->name }}</option>@endforeach</select>
+            <div class="min-w-0 flex-1"><div class="relative"><span class="absolute inset-y-0 left-0 pl-3 flex items-center text-slate-400" aria-hidden="true"><i class="bi bi-search"></i></span><input type="text" id="searchInput" aria-label="Buscar productos por nombre o código" value="{{ request('search') }}" placeholder="Buscar por nombre o código..." class="w-full pl-10 pr-4 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-cyan-500 focus:border-cyan-500 outline-none transition"></div></div>
+            <select id="departmentFilter" aria-label="Departamento" class="w-full md:w-48 px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-cyan-500 focus:border-cyan-500 outline-none transition"><option value="">Todos los departamentos</option>@foreach($departments as $dept)<option value="{{ $dept->id }}" @selected((int) request('department') === $dept->id)>{{ $dept->name }}</option>@endforeach</select>
             <select id="perPageFilter" class="w-full md:w-40 px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-cyan-500 focus:border-cyan-500 outline-none transition" title="Productos por página">
                 @foreach(App\Http\Controllers\ProductController::PER_PAGE_OPTIONS as $option)
                 <option value="{{ $option }}" @selected($perPage === $option)>Mostrar {{ $option }}</option>
@@ -23,6 +23,7 @@
         </div>
     </div>
 
+    @include('components.filter-feedback')
     <form method="POST" action="{{ route('products.minimums.update') }}" id="minimumsForm">
         @csrf
         @method('PUT')
@@ -67,6 +68,7 @@ const pagination = document.getElementById('minimumsPagination');
 const searchHidden = document.getElementById('searchHidden');
 const departmentHidden = document.getElementById('departmentHidden');
 const perPageHidden = document.getElementById('perPageHidden');
+const loadMinimums = createTableFilter(document.getElementById('minimumsForm'), filterProducts);
 let debounceTimer;
 
 searchInput.addEventListener('input', () => { clearTimeout(debounceTimer); debounceTimer = setTimeout(filterProducts, 300); });
@@ -74,24 +76,19 @@ departmentFilter.addEventListener('change', filterProducts);
 perPageFilter.addEventListener('change', filterProducts);
 
 function filterProducts() {
+    clearTimeout(debounceTimer);
     const url = new URL('{{ route("products.minimums.edit") }}');
     if (searchInput.value) url.searchParams.append('search', searchInput.value);
     if (departmentFilter.value) url.searchParams.append('department', departmentFilter.value);
     url.searchParams.append('per_page', perPageFilter.value);
 
-    fetch(url, { headers: { 'X-Requested-With': 'XMLHttpRequest' } })
-        .then(r => r.json())
-        .then(data => {
-            tableBody.innerHTML = data.rows;
-            pagination.innerHTML = data.pagination;
-            // Los campos ocultos del form de guardado se sincronizan con el
-            // filtro actual, para que el redirect tras guardar vuelva aqui mismo.
-            searchHidden.value = searchInput.value;
-            departmentHidden.value = departmentFilter.value;
-            perPageHidden.value = perPageFilter.value;
-            history.replaceState(null, '', url.search);
-        })
-        .catch(e => console.error('Error:', e));
+    return loadMinimums(url, (data) => {
+        tableBody.innerHTML = data.rows;
+        pagination.innerHTML = data.pagination;
+        searchHidden.value = url.searchParams.get('search') ?? '';
+        departmentHidden.value = url.searchParams.get('department') ?? '';
+        perPageHidden.value = url.searchParams.get('per_page');
+    });
 }
 </script>
 @endsection

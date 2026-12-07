@@ -4,10 +4,10 @@
     $aliases  array|Collection de strings ya resueltos por el formulario
 --}}
 <div>
-    <label class="block text-sm font-medium text-slate-700 mb-2">
+    <label for="aliasInput" class="block text-sm font-medium text-slate-700 mb-2">
         Alias <span class="text-xs text-slate-500 font-normal">(opcional)</span>
     </label>
-    <p class="text-xs text-slate-500 mb-2">
+    <p id="alias-help" class="text-xs text-slate-500 mb-2">
         Otros nombres con los que el mostrador busca este producto: marca, apodo o abreviatura.
         Escribe uno y presiona <kbd class="px-1 py-0.5 bg-slate-100 border border-slate-300 rounded text-[10px]">Enter</kbd>.
     </p>
@@ -23,7 +23,7 @@
             </button>
         </span>
         @endforeach
-        <input type="text" id="aliasInput" placeholder="Ej: dogo, chupiral..."
+        <input type="text" id="aliasInput" aria-describedby="alias-help" placeholder="Ej: dogo, chupiral..."
                class="flex-1 min-w-32 py-1 text-sm outline-none bg-transparent" autocomplete="off">
     </div>
     @error('aliases')<p class="mt-1 text-sm text-red-600">{{ $message }}</p>@enderror

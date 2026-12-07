@@ -33,6 +33,7 @@
                     </span>
                     <input type="text"
                            id="searchInput"
+                           aria-label="Buscar sucursales"
                            placeholder="Buscar por nombre o dirección..."
                            class="w-full pl-10 pr-4 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-cyan-500 focus:border-cyan-500 outline-none transition">
                 </div>
@@ -40,7 +41,7 @@
 
             <!-- Filtro por estado activo -->
             <div class="w-full md:w-40">
-                <select id="activeFilter"
+                <select id="activeFilter" aria-label="Estado de la sucursal"
                         class="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-cyan-500 focus:border-cyan-500 outline-none transition">
                     <option value="">Todos los estados</option>
                     <option value="1">Activas</option>
@@ -50,7 +51,7 @@
 
             <!-- Filtro por eliminados -->
             <div class="w-full md:w-40">
-                <select id="deletedFilter"
+                <select id="deletedFilter" aria-label="Sucursales eliminadas"
                         class="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-cyan-500 focus:border-cyan-500 outline-none transition">
                     <option value="">Solo activos</option>
                     <option value="with">Incluir eliminados</option>
@@ -62,7 +63,8 @@
 
     <!-- Tabla de Sucursales -->
     <div class="bg-white rounded-lg border border-slate-200 overflow-hidden">
-        <div class="overflow-x-auto">
+        @include('components.filter-feedback')
+        <div id="branchResults" class="overflow-x-auto" role="region" aria-label="Sucursales" tabindex="0">
             <table class="w-full">
                 <thead class="bg-slate-50 border-b border-slate-200">
                     <tr>
@@ -98,6 +100,7 @@ const searchInput = document.getElementById('searchInput');
 const activeFilter = document.getElementById('activeFilter');
 const deletedFilter = document.getElementById('deletedFilter');
 const tableBody = document.getElementById('branchesTable');
+const loadBranches = createTableFilter(document.getElementById('branchResults'), filterBranches, { format: 'html', remember: false });
 
 let debounceTimer;
 
@@ -112,6 +115,7 @@ activeFilter.addEventListener('change', filterBranches);
 deletedFilter.addEventListener('change', filterBranches);
 
 function filterBranches() {
+    clearTimeout(debounceTimer);
     const search = searchInput.value;
     const isActive = activeFilter.value;
     const showDeleted = deletedFilter.value;
@@ -122,18 +126,9 @@ function filterBranches() {
     if (isActive) url.searchParams.append('is_active', isActive);
     if (showDeleted) url.searchParams.append('show_deleted', showDeleted);
 
-    // AJAX request
-    fetch(url, {
-        headers: {
-            'X-Requested-With': 'XMLHttpRequest'
-        }
-    })
-    .then(response => response.text())
-    .then(html => {
-        // Actualizar solo el tbody
+    return loadBranches(url, (html) => {
         tableBody.innerHTML = html;
-    })
-    .catch(error => console.error('Error:', error));
+    });
 }
 
 function confirmDelete(branchId) {

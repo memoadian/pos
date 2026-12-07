@@ -19,10 +19,10 @@
     <form method="GET" action="{{ route('reports.index') }}" id="reportFilterForm" class="bg-white rounded-lg border border-slate-200 p-4 space-y-4">
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
             @if($branches->count() > 1)
-            <div>
-                <label class="block text-sm font-medium text-slate-700 mb-1.5">Sucursal</label>
-                <select name="branch" onchange="this.form.submit()"
-                        class="w-full sm:w-64 px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-cyan-500 focus:border-cyan-500">
+            <div class="min-w-0">
+                <label for="report-branch" class="block text-sm font-medium text-slate-700 mb-1.5">Sucursal</label>
+                <select id="report-branch" name="branch"
+                        class="w-full max-w-64 px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-cyan-500 focus:border-cyan-500">
                     <option value="">Todas mis sucursales</option>
                     @foreach($branches as $branch)
                         <option value="{{ $branch->id }}" {{ (string) $selectedBranch === (string) $branch->id ? 'selected' : '' }}>
@@ -33,10 +33,10 @@
             </div>
             @endif
 
-            <div>
-                <label class="block text-sm font-medium text-slate-700 mb-1.5">Contar ventas por</label>
-                <select name="group_by" onchange="this.form.submit()"
-                        class="w-full sm:w-72 px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-cyan-500 focus:border-cyan-500">
+            <div class="min-w-0">
+                <label for="report-group" class="block text-sm font-medium text-slate-700 mb-1.5">Contar ventas por</label>
+                <select id="report-group" name="group_by"
+                        class="w-full max-w-72 px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-cyan-500 focus:border-cyan-500">
                     <option value="cash_register" @selected($groupBy === 'cash_register')>Caja diaria (fecha de apertura)</option>
                     <option value="sale" @selected($groupBy === 'sale')>Fecha de la venta</option>
                 </select>
@@ -234,7 +234,7 @@
             </div>
             <span class="text-xs text-slate-500">{{ $startDate }} — {{ $endDate }}</span>
         </div>
-        <div class="overflow-x-auto">
+        <div class="overflow-x-auto [&_tr>*:first-child]:sticky [&_tr>*:first-child]:left-0 [&_thead_th:first-child]:bg-slate-50 [&_tbody_td:first-child]:bg-white" role="region" aria-label="Tabla de ventas diarias; se puede desplazar horizontalmente" tabindex="0">
             <table class="w-full">
                 <thead class="bg-slate-50 border-b border-slate-200">
                     <tr>
@@ -275,21 +275,26 @@
 
     {{-- Gráfica --}}
     <div class="bg-white rounded-lg border border-slate-200 p-4">
-        <div class="flex items-center justify-between mb-4">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
             <h2 class="font-semibold text-slate-900">
                 Ventas por día {{ $groupBy === 'cash_register' ? '(fecha de caja)' : '(fecha de venta)' }}
             </h2>
-            <div class="flex gap-1">
-                <button type="button" id="chartTypeBar" class="chart-type-btn px-2.5 py-1 text-xs border border-slate-300 rounded-lg">
-                    <i class="bi bi-bar-chart-line"></i>
+            @if($totalSalesCount > 0)
+            <div id="chart-controls" class="flex gap-1" hidden>
+                <button type="button" id="chartTypeBar" aria-label="Gráfica de barras" aria-pressed="true" class="size-11 border border-slate-300 rounded-lg aria-pressed:bg-cyan-50 aria-pressed:text-cyan-700">
+                    <i class="bi bi-bar-chart-line" aria-hidden="true"></i>
                 </button>
-                <button type="button" id="chartTypeLine" class="chart-type-btn px-2.5 py-1 text-xs border border-slate-300 rounded-lg">
-                    <i class="bi bi-graph-up"></i>
+                <button type="button" id="chartTypeLine" aria-label="Gráfica de líneas" aria-pressed="false" class="size-11 border border-slate-300 rounded-lg aria-pressed:bg-cyan-50 aria-pressed:text-cyan-700">
+                    <i class="bi bi-graph-up" aria-hidden="true"></i>
                 </button>
             </div>
+            @endif
         </div>
         @if($totalSalesCount > 0)
-            <canvas id="salesChart" height="90"></canvas>
+            <div class="relative h-56 min-w-0 sm:h-72">
+                <canvas id="salesChart" role="img" aria-label="Gráfica de ventas por día. Los valores también están en la tabla Ventas diarias."></canvas>
+                <p id="chart-unavailable" class="text-sm text-slate-600" hidden>No se pudo cargar la gráfica. Consulta los importes en la tabla Ventas diarias.</p>
+            </div>
         @else
             <div class="text-center text-slate-500 py-12">
                 <i class="bi bi-bar-chart text-4xl text-slate-300 mb-3 block"></i>
@@ -430,22 +435,35 @@ document.addEventListener('DOMContentLoaded', function () {
     // Grafica
     const canvas = document.getElementById('salesChart');
     if (canvas) {
+        if (typeof Chart === 'undefined') {
+            canvas.hidden = true;
+            canvas.parentElement.classList.remove('h-56', 'sm:h-72');
+            document.getElementById('chart-unavailable').hidden = false;
+            return;
+        }
         const dates = @json($dates);
         const totals = @json($totals);
         const ctx = canvas.getContext('2d');
+        const bar = document.getElementById('chartTypeBar');
+        const line = document.getElementById('chartTypeLine');
+        const currency = @json(setting('currency_symbol', '$'));
+        const chartColor = getComputedStyle(canvas).getPropertyValue('--color-cyan-600').trim();
+        document.getElementById('chart-controls').hidden = false;
         let chart = null;
 
         function renderChart(type) {
             if (chart) chart.destroy();
+            bar.setAttribute('aria-pressed', String(type === 'bar'));
+            line.setAttribute('aria-pressed', String(type === 'line'));
             chart = new Chart(ctx, {
                 type: type,
                 data: {
                     labels: dates,
                     datasets: [{
-                        label: 'Ventas ($)',
+                        label: `Ventas (${currency})`,
                         data: totals,
-                        backgroundColor: type === 'bar' ? '#0891b2' : 'rgba(8, 145, 178, 0.15)',
-                        borderColor: '#0891b2',
+                        backgroundColor: type === 'bar' ? chartColor : `color-mix(in oklch, ${chartColor} 15%, transparent)`,
+                        borderColor: chartColor,
                         borderWidth: 2,
                         borderRadius: type === 'bar' ? 6 : 0,
                         fill: type === 'line',
@@ -455,11 +473,13 @@ document.addEventListener('DOMContentLoaded', function () {
                 },
                 options: {
                     responsive: true,
+                    maintainAspectRatio: false,
+                    animation: !window.matchMedia('(prefers-reduced-motion: reduce)').matches,
                     plugins: { legend: { display: false } },
                     scales: {
                         y: {
                             beginAtZero: true,
-                            ticks: { callback: (v) => '$' + v },
+                            ticks: { callback: (v) => currency + v },
                         },
                     },
                 },
@@ -468,8 +488,8 @@ document.addEventListener('DOMContentLoaded', function () {
 
         renderChart('bar');
 
-        document.getElementById('chartTypeBar').addEventListener('click', () => renderChart('bar'));
-        document.getElementById('chartTypeLine').addEventListener('click', () => renderChart('line'));
+        bar.addEventListener('click', () => renderChart('bar'));
+        line.addEventListener('click', () => renderChart('line'));
     }
 });
 </script>

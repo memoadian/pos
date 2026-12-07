@@ -54,8 +54,8 @@
     <form method="GET" class="bg-white rounded-lg border border-slate-200 p-6">
         <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
             <div>
-                <label class="block text-sm font-medium text-slate-700 mb-2">Sucursal</label>
-                <select name="branch_id" class="w-full px-4 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-cyan-500 focus:border-cyan-500 outline-none transition">
+                <label for="register-branch" class="block text-sm font-medium text-slate-700 mb-2">Sucursal</label>
+                <select id="register-branch" name="branch_id" class="w-full px-4 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-cyan-500 focus:border-cyan-500 outline-none transition">
                     <option value="">-- Todas las sucursales --</option>
                     @forelse($branches ?? [] as $branch)
                         <option value="{{ $branch->id }}" @selected(request('branch_id') == $branch->id)>{{ $branch->name }}</option>
@@ -65,8 +65,8 @@
             </div>
 
             <div>
-                <label class="block text-sm font-medium text-slate-700 mb-2">Usuario</label>
-                <select name="user_id" class="w-full px-4 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-cyan-500 focus:border-cyan-500 outline-none transition">
+                <label for="register-user" class="block text-sm font-medium text-slate-700 mb-2">Usuario</label>
+                <select id="register-user" name="user_id" class="w-full px-4 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-cyan-500 focus:border-cyan-500 outline-none transition">
                     <option value="">-- Todos los usuarios --</option>
                     @forelse($users ?? [] as $user)
                         <option value="{{ $user->id }}" @selected(request('user_id') == $user->id)>{{ $user->name }}</option>
@@ -76,8 +76,8 @@
             </div>
 
             <div>
-                <label class="block text-sm font-medium text-slate-700 mb-2">Estado</label>
-                <select name="status" class="w-full px-4 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-cyan-500 focus:border-cyan-500 outline-none transition">
+                <label for="register-status" class="block text-sm font-medium text-slate-700 mb-2">Estado</label>
+                <select id="register-status" name="status" class="w-full px-4 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-cyan-500 focus:border-cyan-500 outline-none transition">
                     <option value="">-- Todos los estados --</option>
                     <option value="abierta" @selected(request('status') === 'abierta')>Abierta</option>
                     <option value="cerrada" @selected(request('status') === 'cerrada')>Cerrada</option>
@@ -97,7 +97,8 @@
 
     {{-- Tabla de Historial --}}
     <div class="bg-white rounded-lg border border-slate-200 overflow-hidden">
-        <div class="overflow-x-auto">
+        <p class="max-xl:block hidden px-4 py-2 text-xs text-slate-600 border-b border-slate-200">Desplaza la tabla para consultar los importes y las acciones de cada caja.</p>
+        <div class="overflow-x-auto [&_tr>*:first-child]:sticky [&_tr>*:first-child]:left-0 [&_thead_th:first-child]:bg-slate-50 [&_tbody_td:first-child]:bg-white" role="region" aria-label="Cortes de caja" tabindex="0">
             <table class="w-full">
                 <thead class="bg-slate-50 border-b border-slate-200">
                     <tr>
@@ -122,7 +123,7 @@
                         @endphp
                     <tr class="hover:bg-slate-50">
                         <td class="px-6 py-4 whitespace-nowrap">
-                            <span class="text-sm font-medium">{{ $register->opened_at->format('d/m/Y') }}</span>
+                            <a href="{{ route('cash-register.show', $register) }}" aria-label="Ver caja #{{ $register->id }} del {{ $register->opened_at->format('d/m/Y') }}" class="text-sm font-medium text-cyan-700 underline underline-offset-2">{{ $register->opened_at->format('d/m/Y') }}</a>
                             <p class="text-xs text-slate-500">{{ $register->opened_at->format('H:i') }}</p>
                         </td>
                         <td class="px-6 py-4 whitespace-nowrap">
